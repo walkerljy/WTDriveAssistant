@@ -1,5 +1,7 @@
 # 战雷单机试飞航线工作台
 
+下文启动脚本已移至 [archive/launchers](../../../archive/launchers/)，命令行方式仍从项目根目录执行。
+
 启动「启动航线工作台.cmd」，或在项目目录运行 `python -m src.flight_v2.planner_server --open`。本地地址为 http://127.0.0.1:8765/ 。依赖 requests、Pillow、NumPy，游戏地图识别使用已有的 Windows 指南针模块。首次进入试飞、地图与姿态有效后启动。若自动识别失败，可传 `--level air_ladoga` 指定本地高程名称。换地图或飞机后可重启服务（见下方页头按钮），原参数（`--level`、`--offline`、端口）会保留，但不会重新打开浏览器；重启后的日志追加到 `flight_records/planner/server.log`。断开游戏可用 `--offline` 编辑上次缓存。
 
 ## 规划和执行

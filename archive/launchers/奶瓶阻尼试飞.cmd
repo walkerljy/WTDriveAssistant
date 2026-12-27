@@ -1,5 +1,5 @@
 @echo off
-pushd "%~dp0"
+pushd "%~dp0..\.." || exit /b 1
 if not exist flight_records mkdir flight_records
 setlocal
 set "LOG=flight_records\p47-damping-%RANDOM%-%RANDOM%.csv"

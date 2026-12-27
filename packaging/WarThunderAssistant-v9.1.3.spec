@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-project_root = Path(SPECPATH)
+project_root = Path(SPECPATH).resolve().parent
 
 a = Analysis(
     [str(project_root / 'src' / 'main.py')],
@@ -35,7 +35,7 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=[str(project_root / 'favicon.ico')],
+    icon=[str(Path(SPECPATH) / 'favicon.ico')],
 )
 coll = COLLECT(
     exe,

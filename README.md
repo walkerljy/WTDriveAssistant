@@ -1,5 +1,28 @@
 # WTDriveAssistant
 
+## 三个日常入口（2026-12-27）
+
+一次只开一个。双击启动，可在命令行追加 `--help` 查看参数。
+
+| 入口 | 用途 | 模块 |
+| --- | --- | --- |
+| [启动地空接管记录.cmd](启动地空接管记录.cmd) | 当前 D 版：AB、EF 方向捕获，BC、DE、减速圈、FG 融合姿态控制 | `src.flight_v2.air_record` |
+| [启动动态飞控.cmd](启动动态飞控.cmd) | [旧动态飞控](src/flight_v2/DYNAMIC.md)，去返程分段、动态绕山 | `src.flight_v2.dynamic_flight` |
+| [启动快速转向.cmd](启动快速转向.cmd) | 独立 QuickTurn，不加载指南针和自动航线，使用独立版默认按键和接管限制 | `src.flight_v2 --quick-turn` |
+
+带指南针的旧联合版从 [combined.bat](archive/launchers/combined.bat) 启动。下文其他旧启动脚本都位于 [archive/launchers](archive/launchers/)。详见[归档索引](archive/README.md)。
+
+### 本地版本管理
+
+- 主分支 `main`。整理前标签 `before-layout-20261227`，三入口版 `layout-20261227`。未设置远程仓库。
+- 查看：`git status -sb`、`git log --oneline --decorate -8`、`git diff`。新功能可执行 `git switch -c feature/名称`，验证后按需 `git add -- 路径`、`git commit -m "说明"`。
+- 查旧版且不覆盖当前工作区：`git worktree add --detach ../WTDriveAssistant-before before-layout-20261227`。
+- **Git 只管理源码和必要小资源**。飞行记录、地形导出 `tools/compass/terrain/`、实验 `out/`、备份、旧发布包、图表、个人设置及机场数据库均在本地另存。独立副本运行前需要另行复制相应数据，尤其是地形网格。不要用 `git clean -fdx` 清理。
+- D 版直接导入 `experiments/modular_route_lab_20261225/` 和 `experiments/adaptive_route_lab_20261223/`，不要把它们作为旧实验移走。历史模拟和实验输出保留原路径，供回放脚本读取。
+- 回归：`python -X utf8 -m unittest discover -s src/flight_v2 -t .`。地空飞控另需 NumPy、SciPy、Pillow 和 OpenCV；本地闭环模拟使用 Node.js。
+
+## 旧发布版与开发参考
+
 《战争雷霆》的 Windows 飞行辅助工具。发布版从游戏本机 `8111` 端口读取飞行数据，通过 vJoy 输出舵面指令，并使用 Tkinter 显示目标方向。
 
 ## 源码目录
@@ -13,7 +36,8 @@
 | [`tools/compass/`](tools/compass/) | 独立的方位 HUD 脚本 |
 | [`tools/diagnostics/`](tools/diagnostics/) | 遥测、鼠标、键盘和窗口的手动调试脚本 |
 | [`bomb/`](bomb/) | 独立的游戏内地图目标跟踪脚本及配置 |
-| [`archive/`](archive/) | 9.1.2 及更早的历史版本 |
+| [`archive/`](archive/) | 旧入口、历史源码、发布包及图表 |
+| [`packaging/`](packaging/) | 旧发布版打包配置和图标 |
 
 ## 运行与打包
 
@@ -30,8 +54,8 @@ python src/main.py
 
 ```powershell
 python -m pip install pyinstaller
-python -m PyInstaller WarThunderAssistant.spec
-python -m PyInstaller WarThunderAssistant-v9.1.3.spec
+python -m PyInstaller packaging/WarThunderAssistant.spec
+python -m PyInstaller packaging/WarThunderAssistant-v9.1.3.spec
 ```
 
 第一份配置构建单文件，第二份配置构建目录版。发布时可将根目录的配置复制到可执行文件旁。
@@ -127,7 +151,7 @@ python tools/compass/export_terrain.py D:\WarThunder --wt-unpack D:\tools\wt-unp
 
 ## 战雷新机试飞向导
 
-在单机试飞中，从跑道开始，双击根目录的「启动新机试飞.cmd」。向导内置记录器，单独使用即可。只读 8111，不接管飞机。浮层可拖动，右键结束。等待遥测或暂停时不累计动作。一次只飞一个机型，换机请重开。
+在单机试飞中，从跑道开始，双击[启动新机试飞.cmd](archive/launchers/启动新机试飞.cmd)。向导内置记录器，单独使用即可。只读 8111，不接管飞机。浮层可拖动，右键结束。等待遥测或暂停时不累计动作。一次只飞一个机型，换机请重开。
 
 ### 选择本次清单
 
