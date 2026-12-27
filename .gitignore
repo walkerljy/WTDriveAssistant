@@ -1,0 +1,40 @@
+# Local telemetry, terrain exports and mutable user data
+/flight_records/
+/tools/compass/terrain/
+/runway-heights.json
+/flight-v2-settings.json
+settings.txt
+*.log
+*.tmp
+*.csv
+.env*
+*.key
+*.pem
+# Generated artifacts, historical binaries and local archives
+/build/
+/dist/
+/backups/
+/archive/*
+!/archive/launchers/
+!/archive/README.md
+/experiments/*/out/
+/experiments/*/*.log
+*.exe
+*.zip
+*.py[cod]
+__pycache__/
+.venv/
+.pytest_cache/
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
+# Unsorted local images / reports; only package assets belong in source
+/*.png
+/*.jpg
+/*.jfif
+/*.pptx
+/*.html
+/*.ico
+!/favicon.ico
+/WT-8111-issue.txt

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IL-28 双锥路线 · 真实JS连续联仿3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#07121a;color:#dce9f5;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+#app{display:flex;height:100%;min-height:640px}
+#side{width:360px;flex:0 0 360px;padding:17px 16px 24px;overflow:auto;background:#0c1822;border-right:1px solid #24384a}
+h1{font-size:19px;line-height:1.3;margin:0 0 7px}h2{font-size:11px;letter-spacing:1.3px;color:#7fb6d8;text-transform:uppercase;margin:18px 0 7px}
+.muted{color:#8fa8bc}.small{font-size:11.5px}.good{color:#9df2c2}.warn{color:#ffd263}.orange{color:#ffad69}.cyan{color:#63ddff}
+.card{border:1px solid #22384a;border-radius:9px;padding:10px 12px;margin:9px 0;background:#0f1d29}
+.sub{font-size:12px;color:#a9c2d4}.hero{font-size:26px;font-weight:650;color:#ffbd7c;letter-spacing:.2px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:5px 0}.kv span:nth-child(odd){color:#8fa8bc}
+.legend{display:flex;flex-direction:column;gap:6px}.sw{display:inline-block;width:22px;border-top:3px solid;vertical-align:middle;margin-right:8px}.dash{border-top-style:dashed}
+button{background:#142532;color:#dce9f5;border:1px solid #39536a;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer;margin:3px 4px 3px 0}
+button:hover{border-color:#7fb6d8}button.on{border-color:#63ffe1;color:#63ffe1}
+#stage{flex:1;min-width:0;position:relative;background:radial-gradient(circle at 48% 42%,#163043,#071018 74%);overflow:hidden}
+#scene{display:block;width:100%;height:100%;touch-action:none;cursor:grab}#scene:active{cursor:grabbing}
+#title{position:absolute;left:18px;top:15px;color:#eff8ff;font-weight:650;font-size:15px;text-shadow:0 2px 8px #000;pointer-events:none}
+#title small{display:block;color:#a4c3d8;font-weight:400;font-size:11.5px;margin-top:2px}
+#hint{position:absolute;left:18px;top:68px;font-size:11.5px;color:#9bb3c8;text-shadow:0 1px 4px #000;pointer-events:none}
+#hud{position:absolute;right:16px;bottom:15px;min-width:330px;border:1px solid #2b4659;border-radius:9px;background:rgba(6,16,24,.88);padding:10px 13px;pointer-events:none}
+#hudTime{color:#ffbd7c;font-size:16px;font-weight:650;margin-bottom:3px}#hudSeg{color:#bfe5ff;font-size:12px;margin-bottom:3px}
+#hudMain{font-size:12px}#hudSub{font-size:11px;color:#9bb3c8;margin-top:3px}
+input[type=range]{width:100%;accent-color:#ff9d4d}.timeline{margin-top:10px}
+.phase-row{display:grid;grid-template-columns:12px 1fr auto;gap:4px 7px;align-items:center;font-size:11.5px;margin:4px 0}
+.dot{width:8px;height:8px;border-radius:50%}
+@media(max-width:880px){#app{flex-direction:column}#side{width:100%;flex:0 0 auto;max-height:50%;border-right:0;border-bottom:1px solid #24384a}#stage{min-height:430px}}
+</style>
+</head>
+<body>
+<div id="app"><aside id="side">
+  <h1>IL-28 双锥路线<br><span class="muted" style="font-size:12px;font-weight:400">阿富汗记录任务 · 真实JS连续联仿 · 前半程 v0</span></h1>
+  <div class="small muted">橙色为同一次连续JS联仿的实际轨迹；青色虚线为双锥几何参考。起飞→P已验证；本次把P→A→M→B→目标区继续用同一份JS模型跑完，未投弹、未返航。</div>
+  <div class="card"><div class="sub">真实JS到达目标315 m范围</div><div class="hero"><span id="heroTime"></span> s</div><div class="small good" id="heroStatus"></div></div>
+  <div class="timeline"><button id="play">▶ 播放 16×</button><button id="speed">倍率 16×</button><button id="reset">重置视角</button><button id="auto">自动旋转</button>
+    <input id="slider" type="range" min="0" step="0.05" value="0" aria-label="模拟时间"><div class="small muted">拖动时间轴回放：起飞前→P→A→拱顶M→B→目标区。</div></div>
+  <h2>图例</h2><div class="legend">
+    <div><span class="sw" style="border-color:#ff9d4d"></span>真实JS轨迹（亮＝已播放，暗＝后续同一条记录）</div>
+    <div><span class="sw dash" style="border-color:#63ddff"></span>双锥路线几何参考／P→A低维走廊</div>
+    <div><span class="sw" style="border-color:#5eb9ff;border-top-width:5px"></span>记录任务起飞机场</div>
+    <div>◆ A、B锥顶　▲ M拱顶　● 实际峰值　◇ 记录目标</div>
+  </div>
+  <div style="margin-top:8px"><button id="tRef" class="on">双锥/P→A参考</button><button id="tShadow" class="on">地面投影</button></div>
+  <h2>连续飞行阶段</h2><div class="card" id="phaseList"></div>
+  <h2>关键检查</h2><div class="card kv small" id="checks"></div>
+  <h2>双锥几何</h2><div class="card kv small" id="geom"></div>
+  <h2>数据与边界</h2><div class="small muted" id="notes"></div>
+</aside><main id="stage"><canvas id="scene"></canvas><div id="title"></div><div id="hint">拖动旋转 · 滚轮缩放 · 点“播放”看连续轨迹；地形为显示网格，安全净空按原始地形日志</div>
+<div id="hud"><div id="hudTime"></div><div id="hudSeg"></div><div id="hudMain"></div><div id="hudSub"></div></div></main></div>
+<script>
+const DATA=__VIEWER_DATA__,TR=DATA.lossless_20Hz_trace,G=DATA.terrain,LAST=TR.length-1;
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d'),el=id=>document.getElementById(id);
+const COLS=G.cols,ROWS=G.rows,LO=G.bounds[0],HI=G.bounds[1];
+const SEG=['起飞 → P（固定点）','离场衔接：西北出口 → A','锥面爬升：A → M','锥面下滑：M → B','B 后平飞：向记录目标'];
+const scene={yaw:-.58,pitch:.53,zoom:1.05},DEFAULT={...scene};let showRef=true,showShadow=true,autoRotate=false,playing=false,traceTime=0,lastTick=0,drag=null,W=0,H=0,DPR=1,rate=16;
+let terrainLayer=null,terrainCamKey='';
+function num(v,d=1){return Number(v).toFixed(d)}
+function terrainColor(z,min,max){const t=max>min?(z-min)/(max-min):.5;let r,g,b;if(t<.36){const u=t/.36;r=56+45*u;g=94+33*u;b=76+18*u}else if(t<.68){const u=(t-.36)/.32;r=101+52*u;g=127+16*u;b=94+25*u}else if(t<.87){const u=(t-.68)/.19;r=153+42*u;g=143+13*u;b=119+19*u}else{const u=(t-.87)/.13;r=195+34*u;g=156+42*u;b=138+63*u}return[r|0,g|0,b|0]}
+const TM={verts:[],tris:[]};
+for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)TM.verts.push([LO[0]+c*(HI[0]-LO[0])/(COLS-1),LO[1]+r*(HI[1]-LO[1])/(ROWS-1),G.heights[r][c]]);
+for(let r=0;r<ROWS-1;r++)for(let c=0;c<COLS-1;c++){const a=r*COLS+c,b=a+1,d=a+COLS,e=d+1;const z=(G.heights[r][c]+G.heights[r][c+1]+G.heights[r+1][c]+G.heights[r+1][c+1])/4;let col=terrainColor(z,G.raw_min,G.raw_max);const dx=G.heights[r][c+1]-G.heights[r][c],dy=G.heights[r+1][c]-G.heights[r][c];const shade=Math.max(.78,Math.min(1.12,1+(-dx*.8-dy*.55)/900));let rgb=[Math.min(255,col[0]*shade)|0,Math.min(255,col[1]*shade)|0,Math.min(255,col[2]*shade)|0];TM.tris.push([a,b,e,rgb]);TM.tris.push([a,e,d,rgb])}
+const CENTER=[(LO[0]+HI[0])/2,(LO[1]+HI[1])/2],SPAN=Math.max(HI[0]-LO[0],HI[1]-LO[1]);
+function projector(){const ca=Math.cos(scene.yaw),sa=Math.sin(scene.yaw),cp=Math.cos(scene.pitch),sp=Math.sin(scene.pitch);const S=Math.min(W*1.13,H*1.17)*scene.zoom;return(e,n,z)=>{const x=(e-CENTER[0])/SPAN,y=(n-CENTER[1])/SPAN,zz=((z-G.base)/SPAN)*G.exag;const xr=x*ca-y*sa,yr=x*sa+y*ca;return[W*.5+xr*S,H*.54+15-(zz*cp+yr*sp)*S,yr*cp-zz*sp]}}
+function resize(){DPR=window.devicePixelRatio||1;const r=canvas.getBoundingClientRect();W=Math.max(320,r.width);H=Math.max(300,r.height);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);render()}
+function terrainToLayer(proj){terrainLayer=document.createElement('canvas');terrainLayer.width=canvas.width;terrainLayer.height=canvas.height;const tc=terrainLayer.getContext('2d');tc.setTransform(DPR,0,0,DPR,0,0);const vp=TM.verts.map(v=>proj(v[0],v[1],v[2]));const faces=TM.tris.map(t=>{const a=vp[t[0]],b=vp[t[1]],d=vp[t[2]];return{a,b,d,col:`rgb(${t[3][0]},${t[3][1]},${t[3][2]})`,depth:(a[2]+b[2]+d[2])/3}}).sort((p,q)=>q.depth-p.depth);tc.lineJoin='round';for(const f of faces){tc.beginPath();tc.moveTo(f.a[0],f.a[1]);tc.lineTo(f.b[0],f.b[1]);tc.lineTo(f.d[0],f.d[1]);tc.closePath();tc.fillStyle=f.col;tc.fill();tc.strokeStyle='rgba(7,23,27,.19)';tc.lineWidth=.45;tc.stroke()}}
+function line(pts,color,width,dash,glow){if(pts.length<2)return;ctx.save();ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash(dash||[]);if(glow){ctx.shadowColor=color;ctx.shadowBlur=glow}ctx.stroke();ctx.restore()}
+function label(text,p,color,size=12,dx=8,dy=-10){ctx.save();ctx.font='600 '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';const w=ctx.measureText(text).width;const x=Math.max(5,Math.min(W-w-20,p[0]+dx)),y=Math.max(76,Math.min(H-46,p[1]+dy));ctx.fillStyle='rgba(3,12,18,.82)';ctx.beginPath();ctx.roundRect(x-4,y-11,w+8,17,3);ctx.fill();ctx.fillStyle=color;ctx.textBaseline='alphabetic';ctx.fillText(text,x,y);ctx.restore()}
+function dot(p,color,r=4.3,outline='#07151d'){ctx.save();ctx.beginPath();ctx.arc(p[0],p[1],r,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.lineWidth=1.4;ctx.strokeStyle=outline;ctx.stroke();ctx.restore()}
+function diamond(p,color,r){ctx.save();ctx.translate(p[0],p[1]);ctx.rotate(Math.PI/4);ctx.fillStyle=color;ctx.fillRect(-r,-r,2*r,2*r);ctx.strokeStyle='#fff0b0';ctx.lineWidth=1.3;ctx.strokeRect(-r,-r,2*r,2*r);ctx.restore()}
+function tri(p,color){ctx.save();ctx.beginPath();ctx.moveTo(p[0],p[1]-7);ctx.lineTo(p[0]+7,p[1]+6);ctx.lineTo(p[0]-7,p[1]+6);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();ctx.restore()}
+function rowPoint(x){return[x[1],x[2],x[3]]}
+function pointIndex(t){let lo=0,hi=LAST;while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(TR[mid][0]<=t)lo=mid;else hi=mid-1}return lo}
+function drawRunway(proj){const af=DATA.airfield,h=af.heading_deg*Math.PI/180,dx=Math.sin(h)*af.length/2,dy=Math.cos(h)*af.length/2;const a=proj(af.center[0]-dx,af.center[1]-dy,af.elevation+2),b=proj(af.center[0]+dx,af.center[1]+dy,af.elevation+2);line([a,b],'#62bdff',6,[],8);const m=proj(af.center[0]-dx*.1,af.center[1]-dy*.1,af.elevation+4);label(`${af.name} · ${num(af.heading_deg,1)}° · ${num(af.length,0)} m（长度合成）`,m,'#b5dcff',11,10,24)}
+function render(){ctx.clearRect(0,0,W,H);const grad=ctx.createRadialGradient(W*.48,H*.42,40,W*.48,H*.42,Math.max(W,H)*.7);grad.addColorStop(0,'#173044');grad.addColorStop(1,'#071018');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);if(W<10)return;const proj=projector();const key=[W,H,DPR,scene.yaw,scene.pitch,scene.zoom].join('|');if(!terrainLayer||key!==terrainCamKey){terrainToLayer(proj);terrainCamKey=key}ctx.drawImage(terrainLayer,0,0,W,H);
+  drawRunway(proj);
+  // 低维P→A走廊（仅作为搜索参考）
+  if(showRef)line(DATA.departure_reference.map(q=>proj(q[0],q[1],q[2])),'rgba(99,221,255,.82)',1.5,[6,5],2);
+  // 双锥拱形及B后平飞参考
+  if(showRef)line(DATA.tent_reference.map(q=>proj(q[0],q[1],q[2])),'#63ddff',1.9,[8,6],3);
+  // 实际地面投影与全轨迹
+  if(showShadow)line(TR.map(rowPoint).map((q,i)=>proj(q[0],q[1],TR[i][3]-TR[i][4])),'rgba(255,183,116,.24)',1.1,[3,5]);
+  const actualPts=TR.map(x=>proj(x[1],x[2],x[3]));line(actualPts,'rgba(255,157,77,.35)',2.0);
+  const cur=pointIndex(traceTime);if(cur>0)line(actualPts.slice(0,cur+1),'#ff9d4d',3.1,[],6);
+  const P=DATA.P,A=DATA.A,B=DATA.B,M=DATA.M,T=DATA.target;
+  const pp=proj(P.east,P.north,P.altitude);dot(pp,'#e9f4ff',4);label('P · 起飞固定点',pp,'#e9f4ff',11.5,8,-9);
+  const ap=proj(A.east,A.north,A.altitude);ctx.save();ctx.shadowColor='#ff8b66';ctx.shadowBlur=10;diamond(ap,'#ff8b66',5.2);ctx.restore();label('A · 锥顶1',ap,'#ffc6b3',11.5,-12,-13);
+  const mp=proj(M.east,M.north,M.altitude);tri(mp,'#ffe18a');label('M · 两锥拱顶（理论尖点）',mp,'#fff0af',11.5,9,-10);
+  const pk=proj(DATA.actual_peak.east,DATA.actual_peak.north,DATA.actual_peak.altitude);dot(pk,'#ff7b54',4.1,'#4b1a0b');
+  const bp=proj(B.east,B.north,B.altitude);diamond(bp,'#ff8b66',5.2);label('B · 锥顶2／目标前30km',bp,'#ffc6b3',11.5,9,8);
+  const tg=proj(T.east,T.north,T.ground);diamond(tg,'#d4ffb0',5);label('RECORDED-T1 · 记录目标（地面）',tg,'#d8ffc6',11.5,9,16);
+  const endP=proj(DATA.actual.east,DATA.actual.north,DATA.actual.altitude);dot(endP,'#fff2b3',4.4,'#69320e');
+  // 当前飞机位置
+  const p=TR[cur],cp=proj(p[1],p[2],p[3]);ctx.save();ctx.shadowColor='#fff1ad';ctx.shadowBlur=10;dot(cp,'#fff7ca',5.2,'#803c0b');ctx.restore();
+  ctx.save();ctx.fillStyle='rgba(196,220,236,.78)';ctx.font='11px "Segoe UI","Microsoft YaHei",sans-serif';ctx.fillText(`局部真实高程显示网格 ${COLS}×${ROWS} · 仅跑道附近显示压平 · 高度显示夸张 ×${G.exag}`,16,H-33);ctx.fillText('实际轨迹：flight.js / dynamic_bridge.js 离线20Hz遥测 · 无武器；返航与着陆尚未仿真',16,H-16);ctx.restore();updateHud(p)}
+function updateHud(x){el('hudTime').textContent=`t = ${num(x[0],2)} s  ·  IAS ${num(x[5],1)} km/h  ·  MSL ${num(x[3],1)} m`;el('hudSeg').textContent=SEG[x[15]];el('hudMain').textContent=`AGL ${num(x[4],1)} m · TAS ${num(x[6],1)} km/h · 升降率 ${num(x[7],2)} m/s · 航迹角 ${num(x[8],2)}°`;el('hudSub').textContent=`油门 ${num(x[11],1)}% · 起落架 ${num(x[12],0)}% · 襟翼 ${num(x[13],0)}% · 滚转 ${num(x[9],2)}° · 俯仰 ${num(x[10],2)}°`;el('slider').value=traceTime}
+function tick(now){const dt=Math.min(100,now-lastTick||16);lastTick=now;if(autoRotate){scene.yaw+=dt*.00019;render()}if(playing){traceTime=Math.min(TR[LAST][0],traceTime+dt*.001*rate);if(traceTime>=TR[LAST][0]){playing=false;el('play').textContent='▶ 重播'};render()}if(autoRotate||playing)requestAnimationFrame(tick)}
+el('slider').max=TR[LAST][0];el('slider').oninput=e=>{traceTime=Number(e.target.value);playing=false;el('play').textContent='▶ 播放 '+rate+'×';render()};el('play').onclick=()=>{playing=!playing;if(playing&&traceTime>=TR[LAST][0])traceTime=0;el('play').textContent=playing?'⏸ 暂停':'▶ 播放 '+rate+'×';lastTick=performance.now();requestAnimationFrame(tick)};el('speed').onclick=()=>{rate=rate===8?16:rate===16?32:rate===32?64:8;el('speed').textContent='倍率 '+rate+'×';el('play').textContent=(playing?'⏸ 暂停':'▶ 播放 '+rate+'×')};el('reset').onclick=()=>{Object.assign(scene,DEFAULT);render()};el('auto').onclick=e=>{autoRotate=!autoRotate;e.target.classList.toggle('on',autoRotate);lastTick=performance.now();requestAnimationFrame(tick)};el('tRef').onclick=e=>{showRef=!showRef;e.target.classList.toggle('on',showRef);render()};el('tShadow').onclick=e=>{showShadow=!showShadow;e.target.classList.toggle('on',showShadow);render()};
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,yaw:scene.yaw,pitch:scene.pitch};canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(!drag)return;scene.yaw=drag.yaw+(e.clientX-drag.x)*.0075;scene.pitch=Math.max(.1,Math.min(1.4,drag.pitch+(e.clientY-drag.y)*.0055));render()});canvas.addEventListener('pointerup',()=>{drag=null});canvas.addEventListener('pointercancel',()=>{drag=null});canvas.addEventListener('wheel',e=>{e.preventDefault();scene.zoom=Math.max(.5,Math.min(6,scene.zoom*Math.exp(-e.deltaY*.0012)));render()},{passive:false});window.addEventListener('resize',resize);
+const S=DATA.summary,O=S.overall;el('heroTime').textContent=num(O.duration,1);el('heroStatus').textContent=`到达目标前约 ${num(O.target_distance_horizontal,0)} m 的水平范围；高度4150m、IAS约502km/h；未投弹`;
+const cols=['#ffb36c','#ffd166','#90e0a4','#7bd1ff','#d6b3ff'];const ph=[['起飞→P',S.takeoff],['西北出口P→A',S.departure],['拱形爬升A→M',S.climb],['拱形下滑M→B',S.descent],['B→目标区平飞',S.level]];el('phaseList').innerHTML=ph.map((q,i)=>`<div class="phase-row"><span class="dot" style="background:${cols[i]}"></span><span>${q[0]}</span><span>${num(q[1].t0,1)}–${num(q[1].t1,1)} s</span></div>`).join('');
+el('checks').innerHTML=`<span>连续模拟结果</span><span class="good">到达目标约315m内（${num(O.target_distance_horizontal,1)}m）</span><span>全程最大IAS</span><span>${num(O.max_ias,1)} km/h（＜600）</span><span>离地后最低AGL</span><span>P→A最低 ${num(S.departure.min_agl,2)} m；锥面爬升最低 ${num(S.climb.min_agl,2)} m</span><span>A→M真实爬升</span><span>${num(S.climb.t1-S.climb.t0,2)} s；IAS ${num(S.climb.min_ias,1)}→${num(S.climb.max_ias,1)}</span><span>M→B真实下滑</span><span>${num(S.descent.t1-S.descent.t0,2)} s；IAS ${num(S.descent.max_ias,1)}；油门降至0%</span><span>实际最大高度</span><span>${num(O.max_alt,2)} m（比理论尖顶高 ${num(O.peak_overshoot_vs_sharp,2)} m）</span><span>B后改平最低高度</span><span>${num(O.level_min_alt,2)} m（下沉 ${num(DATA.B.altitude-O.level_min_alt,2)} m 后恢复）</span><span>B后最高IAS</span><span>${num(S.level.max_ias,1)} km/h</span><span>最大滚转</span><span>${num(Math.max(S.takeoff.max_bank,S.departure.max_bank,S.climb.max_bank,S.descent.max_bank,S.level.max_bank),2)}°</span>`;
+el('geom').innerHTML=`<span>A锥最低高度 / 余量</span><span>${num(DATA.A.cone_required_apex_m,2)} m / <b class="good">${num(DATA.A.cone_margin_m,2)} m</b></span><span>B锥最低高度 / 余量</span><span>${num(DATA.B.cone_required_apex_m,2)} m / <b class="good">${num(DATA.B.cone_margin_m,2)} m</b></span><span>理论A→B</span><span>${num(DATA.geometry.climb_horizontal_m/1000,2)} km爬升 + ${num(DATA.geometry.descent_horizontal_m/1000,2)} km下滑 = ${num(DATA.geometry.horizontal_distance_m/1000,2)} km</span><span>理论拱顶M</span><span>${num(DATA.M.altitude,2)} m MSL</span><span>实际峰值位置</span><span>t=${num(O.peak_t,2)} s，MSL ${num(O.max_alt,2)} m</span>`;
+el('notes').innerHTML=`<div>${DATA.source}</div><div style="margin-top:5px">地形：${DATA.airfield.name} 的跑道宽度与3200m长度为旧场景合成；地形为真实air_afghan高程。A→B几何证书使用全图原始网格，3D仅显示局部网格。</div><div style="margin-top:5px">青色参考是双锥几何线与低维P→A动作搜索轨迹，不是另一条实际飞行。真实模型包含滚转/俯仰响应、推力与阻力；实际飞行在理论尖顶上方约${num(O.peak_overshoot_vs_sharp,1)}m完成圆滑过渡。</div><div style="margin-top:5px">未执行投放、命中、返航或反向165.3°着陆。到达目标区不等于实弹任务完成。</div><div style="margin-top:5px">数据生成于 ${DATA.result.captured_at}。</div>`;
+el('title').innerHTML=`${DATA.title}<small>橙色：同一次连续JS实际轨迹 · 青色虚线：双锥/低维参考 · P→记录目标区</small>`;resize();
+const query=new URLSearchParams(location.search);if(query.has('t'))traceTime=Math.max(0,Math.min(TR[LAST][0],Number(query.get('t'))||0));render();if(!query.has('paused')){playing=true;el('play').textContent='⏸ 暂停';lastTick=performance.now();requestAnimationFrame(tick)}
+</script>
+</body>
+</html>

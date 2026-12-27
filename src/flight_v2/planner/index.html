@@ -1,0 +1,17 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>航线工作台 · WT</title><link rel="stylesheet" href="/style.css">
+<header><b>✈　航线工作台</b><span id="identity"></span><span id="live"></span><button id="reload">载入已发布</button><button class="primary" id="publish">发布航线</button><button id="restart" title="重启本机服务并重新读取当前游戏地图">重启服务</button><button id="shutdown" class="danger" title="关闭本机工作台服务">关闭服务</button></header>
+<main>
+<aside><section><div class="line"><h2>飞行计划</h2><small id="version"></small></div>
+<div id="list"></div><div class="line"><button id="add">＋ 航点</button><button id="bomb">＋ 轰炸点</button></div></section>
+<section><div class="line"><h2 id="title">航段参数</h2><span id="actions"></span></div><div id="form"></div></section>
+<section><details open><summary>任务设置</summary><div id="settings"></div></details></section></aside>
+<article><div id="map"><canvas id="chart"></canvas>
+<div class="tools"><button id="fit">全航线</button><button id="all">全图</button><label>高程 <input type="range" id="mix" value="32"></label><span id="legend"></span></div>
+<div id="coord"></div><div id="tip">拖动航点修改位置 · 滚轮缩放 · 点击红色菱形添加轰炸点</div></div>
+<footer><div class="line"><h2>纵向剖面</h2><span id="stats"></span></div><canvas id="profile"></canvas><div class="line"><span class="keys">━ 计划海拔　 <em>◩ 地表高程</em></span><span id="readout"></span></div></footer></article>
+<aside class="right"><section><h2>路线检查</h2><div id="checks"></div></section>
+<section><h2>实时状态</h2><p id="state"></p><button id="confirm" hidden>确认已手动打开弹舱</button></section>
+<section><h2>地图标记</h2><p>蓝色粗线为友方跑道，红色菱形为 8111 轰炸点。点击菱形可将它加入当前节点之后。</p><div id="targets"></div></section>
+<section><p>仅用于战雷单机试飞。发布不会启动飞控。接管后可更新未来航段，当前段与已飞段锁定。高程不含树木和建筑，检查为估算。</p></section></aside>
+</main><div id="msg" role="status"></div><script src="/app.js"></script></html>

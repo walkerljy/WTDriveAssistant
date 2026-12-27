@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>航线复盘 · 离线游戏导航</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f17;color:#e9f3fc;font:13px/1.55 'Segoe UI','Microsoft YaHei',sans-serif;font-variant-numeric:tabular-nums;--line:#233444;--dim:#94abbf;--mint:#55e3c0;--amber:#ffbd68;--red:#ff877e}main{max-width:1850px;margin:auto;padding:16px 2vw 28px}header,.row,.tools,.play,.legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row{justify-content:space-between}header{margin-bottom:13px}h1,h2,p{margin:0}h1{font-size:21px;letter-spacing:1px}h2{font-size:14px}small,.dim,label,th{color:var(--dim);font-weight:400;font-size:12px}.brand{color:var(--mint);letter-spacing:2px;font:600 11px Consolas,monospace}.panel{background:#0e1924;border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden}.layout{display:grid;grid-template-columns:minmax(0,1fr) 355px;gap:14px}aside{padding:16px;overflow-wrap:anywhere}.block{border-top:1px solid var(--line);margin-top:14px;padding-top:13px}.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}.metrics b{display:block;font-size:18px;font-weight:600}.metrics div{background:#132230;padding:8px 11px;border-radius:7px}.ok{color:var(--mint)}.warn{color:var(--amber)}.bad{color:var(--red)}.flag{border:1px solid currentColor;border-radius:20px;padding:2px 9px;font-size:12px}.note{margin:8px 0;padding:8px 10px;border-left:2px solid currentColor;background:#ffffff06;white-space:pre-line}button,select{font:inherit;background:#142433;color:#deecf9;border:1px solid #304658;border-radius:6px;padding:6px 11px;cursor:pointer;max-width:100%}button:hover,select:hover,tr[data-index]:hover{background:#203748}button:disabled{opacity:.4;cursor:default}button.on{color:var(--mint);border-color:#388a7f;background:#10312f}#play{background:var(--mint);color:#062821;font-weight:700;min-width:75px}#pick{width:min(440px,86vw)}.tools{gap:7px}.scene{position:relative;background:radial-gradient(ellipse at center,#183142,#0a1521 75%)}canvas{display:block;width:100%;touch-action:none}#view{height:clamp(360px,51vh,770px);cursor:grab}#view:active{cursor:grabbing}.overlay{position:absolute;top:13px;left:15px;right:15px;pointer-events:none;text-shadow:0 1px 3px #000}.overlay h2{font-size:16px}.bottom{position:absolute;left:15px;bottom:10px;right:15px;pointer-events:none;color:#acc0d0;font-size:11px}.toolbar,.play,.legend{padding:9px 14px;gap:8px}.toolbar,.play{border-bottom:1px solid var(--line)}.toolbar button{padding:4px 9px}.play{border-top:1px solid var(--line)}input{accent-color:var(--mint);min-width:80px;flex:1;cursor:pointer}output{font:13px Consolas,monospace}#readout{color:#ccdeee;line-height:2}#chart{height:177px;cursor:crosshair}.legend{font-size:12px;color:var(--dim);gap:15px;padding-bottom:0}.legend i{display:inline-block;width:14px;border-top:2px solid;margin:0 5px 3px 0}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right;font-size:12px}th,td{padding:7px 3px;border-bottom:1px solid #203141}td:first-child,th:first-child{text-align:left}tr[data-index]{cursor:pointer}tr.active{background:#1a3641}td i{display:inline-block;width:6px;height:9px;margin-right:5px;border-radius:2px}#compare{padding:14px 17px;margin-top:14px}#compare table{margin-top:8px}#compare td,#compare th{padding:8px}#compare button{padding:3px 8px}footer{margin-top:12px}details{margin-top:10px}summary{cursor:pointer}#extra{white-space:pre-wrap}#event{margin-top:10px}#event button{margin-right:6px}.screen{min-width:0}
+@media(max-width:1050px){.layout{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(4,1fr)}}@media(max-width:580px){.metrics{grid-template-columns:repeat(2,1fr)}.tools{max-width:100%}#pick{width:72vw}#view{height:380px}.bottom{font-size:10px}.legend{gap:9px}.play input{order:5;flex-basis:100%}aside{padding:12px}}
+</style></head><body><main>
+<header><div><div class="brand">NAV LAB　/　OFFLINE REPLAY</div><h1>自适应航线复盘</h1></div><div class="tools"><span id="summary" class="dim"></span><select id="pick" aria-label="选择试验"></select><button id="next">下一组</button></div></header>
+<div class="layout"><section class="panel screen"><div class="row toolbar"><div class="tools"><button class="on" id="actual">● 模拟实飞</button><button class="on" id="plan">┄ 规划</button><button class="on" id="old">┄ 旧规划</button><button class="on" id="terrain">地形</button></div><div class="tools"><button id="top">俯视</button><button id="reset">复位</button></div></div>
+<div class="scene"><canvas id="view" aria-label="轨迹与地形三维视图"></canvas><div class="overlay"><h2 id="title"></h2><div id="readout"></div></div><div class="bottom row"><span>拖动旋转 · 滚轮缩放 · Shift 拖动平移</span><span id="scale"></span></div></div>
+<div class="play"><button id="play">▶ 播放</button><select id="rate" aria-label="回放倍速"><option>1×</option><option>4×</option><option selected>16×</option><option>32×</option><option>64×</option></select><input id="time" type="range" min="0" step="0.01" value="0" aria-label="模拟时间"><output id="clock"></output></div>
+<div class="legend"><span><i style="color:#64deff"></i>表速 km/h</span><span><i style="color:#ff8b76;border-top-style:dashed"></i>阶段限速</span><span><i style="color:#ffce72"></i>海拔 m</span><span><i style="color:#65caa3"></i>地面 m</span><span>拖动曲线定位</span></div><canvas id="chart" aria-label="表速、限速、海拔与地面剖面"></canvas></section>
+<aside class="panel"><div class="row"><h2>试验判定</h2><span id="status" class="flag"></span></div><div id="description" class="dim"></div><div id="metrics" class="metrics"></div><div id="issues"></div><div id="event"></div>
+<div class="block"><div class="row"><h2>阶段明细</h2><small>点击行定位 · km/h / m</small></div><div class="scroll"><table><thead><tr><th>阶段</th><th>耗时 s</th><th>峰值 / 限速</th><th>最低 AGL</th></tr></thead><tbody id="stages"></tbody></table></div></div><details class="dim"><summary>规划参数与记录标识</summary><div id="extra"></div></details></aside></div>
+<section class="panel" id="compare"><div class="row"><h2>试验对比</h2><small>选择任一记录切换复盘</small></div><div class="scroll"><table><thead><tr><th>试验 / 起点</th><th>方案</th><th>判定</th><th>规划 s</th><th>飞行 s</th><th>过点 s</th><th>峰值 km/h</th><th>航线最低 AGL m</th><th>剩余跑道 m</th><th>重规划</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<footer class="dim">离线游戏导航模拟 · 检查点仅用于航路验证。地形为采样示意，轨迹叠绘在地形上方；净空与判定以原始试验结果为准。— 表示无记录或不适用。</footer>
+</main><script>
+'use strict';
+const cases=__SUITE_DATA__;
+const $=id=>document.getElementById(id), fmt=(v,n=1)=>v==null?'—':Number(v).toFixed(n), text=v=>v==null?'—':typeof v==='object'?JSON.stringify(v):String(v);
+const palette={'起飞':'#9af68e','离场':'#85deff','去程':'#43deee','平飞检查段':'#ffce68','返场':'#b8a3ff','进近准备':'#ff9479','五边':'#68eba6','拉平':'#fface4','刹车':'#b4d0ec','停稳':'#fff'};
+palette['减速过渡']='#a8e86f';
+const color=name=>palette[name]||'#78baff', clamp=(x,l,h)=>Math.max(l,Math.min(h,x));
+const status=r=>r.planning_error?['规划无解','bad']:r.qualified?['达标','ok']:r.complete?['完成 · 未达标','warn']:['未完成','bad'];
+const label=r=>`${(r.title||r.sid||r.id).split('（')[0]} · ${r.mode==='air'?'空中':'地面'} · ${r.id}`;
+function add(parent,tag,value,css=''){const node=document.createElement(tag);node.textContent=value;node.className=css;parent.append(node);return node}
+function jumpButton(node,name,t){const button=add(node,'button',name);button.onclick=()=>seek(t);button.disabled=!c.trace.length||t==null}
+let c,r,now,end,playing=false,last=0,cam,drag,project,back,chartBack,W,H,CW,CH,ratio;
+const view=$('view'),chart=$('chart'),ctx=view.getContext('2d'),plot=chart.getContext('2d');
+const enabled=id=>$(id).classList.contains('on');
+$('summary').textContent=`${cases.length} 组 · ${cases.filter(x=>x.rec.qualified).length} 达标`;
+cases.forEach(({rec:a},i)=>{
+  $('pick').add(new Option(`${status(a)[0]} · ${label(a)}`,i));
+  const tr=add($('rows'),'tr','');tr.dataset.index=i;tr.onclick=()=>{select(i);window.scrollTo({top:0,behavior:'smooth'})};
+  add(add(tr,'td',''),'button',label(a));add(tr,'td',text(a.profile??a.seed));add(tr,'td',...status(a));
+  for(const key of ['plan_seconds','duration_s','checkpoint_s','max_ias_kmh','min_enroute_agl_m','runway_remaining_m']) add(tr,'td',fmt(a[key],key==='plan_seconds'?2:1));
+  add(tr,'td',a.replan?`${fmt(a.replan.time)} s`:'—');
+});
+function select(i){
+  c=cases[i];r=c.rec;playing=false;now=0;end=c.trace.at(-1)?.[6]??0;
+  $('pick').value=i;$('title').textContent=label(r).split(' · '+r.id)[0];
+  [...$('rows').children].forEach((tr,k)=>tr.classList.toggle('active',i===k));
+  const [title,css]=status(r);$('status').textContent=title;$('status').className='flag '+css;
+  const reason=({stopped:'停稳',crashed:'坠毁',timeout:'超时'})[r.reason]||r.reason||'无模拟记录';
+  $('description').textContent=`${reason} · 检查点 ${r.selected_gate??c.gate?.name??'—'} · 跑道 ${c.landing??'—'}`;
+  for(const id of ['metrics','issues','event','stages']) $(id).replaceChildren();
+  for(const [name,key,unit] of [['总耗时','duration_s','s'],['规划耗时','plan_seconds','s'],['过点时间','checkpoint_s','s'],['峰值表速','max_ias_kmh','km/h'],['航线最低 AGL','min_enroute_agl_m','m'],['跑道余量','runway_remaining_m','m']]){
+    const box=add($('metrics'),'div','');add(box,'small',name+' / '+unit);add(box,'b',fmt(r[key],key==='plan_seconds'?2:1));
+  }
+  const errors=[r.planning_error].flat().filter(Boolean).map(item=>{
+    const detail=text(item.error??item).replaceAll('no feasible bombing target','无可行导航检查点').replaceAll('no feasible landing approach candidate','无可行进近方案');
+    return item.terrain_route==null?detail:(item.terrain_route?'地形绕行：':'直接规划：')+detail;
+  });
+  const issues=[...errors,...(r.violations||[]),...(c.warnings||[])].filter(Boolean);
+  if(issues.length)add($('issues'),'div',issues.map(text).join('\n'),'note '+(r.complete?'warn':'bad'));
+  if(r.checkpoint_s!=null)jumpButton($('event'),'过点 '+fmt(r.checkpoint_s)+' s',r.checkpoint_s);
+  if(r.replan){const p=r.replan;jumpButton($('event'),'重规划 '+fmt(p.time)+' s',p.time);add($('event'),'div',`${text(p.old)} → ${text(p.new)}\n${text(p.reason)}${c.old.length?'':' · 无旧线记录'}`,'note warn')}
+  c.stages.forEach((s,j)=>{
+    const tr=add($('stages'),'tr','');tr.dataset.index=j;tr.onclick=()=>seek(s.start);tr.title=`${s.start} – ${s.end} s`;
+    const name=add(tr,'td','');add(name,'i','').style.background=color(s.name);name.append(s.name);
+    add(tr,'td',fmt(s.duration));add(tr,'td',`${fmt(s.max_ias)} / ${fmt(s.limit,0)}`,s.limit!=null&&s.max_ias>s.limit?'bad':'');add(tr,'td',fmt(s.min_agl));
+  });
+  $('extra').textContent=`${r.id}\n地图 ${r.level} · 种子 ${text(r.seed)}\n方案 ${text(r.profile)} · 候选种子 ${text(r.selection_seeds)}\n规划长度 ${fmt(r.path_length_km)} km · 下滑角 ${fmt(r.glide_deg)}°\n能量转圈 ${text(r.energy_turns)} · 速度参考 ${fmt(r.speed_cap)} km/h`;
+  $('extra').textContent += `\n过渡参考 ${fmt(r.transition_m==null?null:r.transition_m/1000,2)} km · ${r.selected?'同组种子选中':'未选中或不参与抽选'}`;
+  $('old').hidden=!c.old.length;$('plan').disabled=!c.plan.length;$('terrain').disabled=!c.mesh;
+  $('play').disabled=$('time').disabled=$('actual').disabled=!end;$('time').max=end;
+  reset();
+}
+function reset(){cam={yaw:-.55,pitch:.76,zoom:1,x:0,y:0};resize()}
+function size(canvas,w,h){canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);const g=canvas.getContext('2d');g.setTransform(ratio,0,0,ratio,0,0);g.lineJoin='round';return g}
+function resize(){ratio=Math.min(devicePixelRatio||1,2);W=view.clientWidth;H=view.clientHeight;CW=chart.clientWidth;CH=chart.clientHeight;size(view,W,H);size(chart,CW,CH);buildChart();scene()}
+function line(g,pts,stroke,width=1,dash=[]){if(!pts.length)return;g.beginPath();for(const p of pts)g.lineTo(p[0],p[1]);g.strokeStyle=stroke;g.lineWidth=width;g.setLineDash(dash);g.stroke();g.setLineDash([])}
+function dot(g,p,col,rad){g.beginPath();g.arc(p[0],p[1],rad,0,2*Math.PI);g.fillStyle=col;g.fill()}
+function tag(g,p,name,col){dot(g,p,col,3);g.font='12px Microsoft YaHei, sans-serif';const w=g.measureText(name).width;g.fillStyle='#06111dda';g.fillRect(p[0]+6,p[1]-19,w+10,19);g.fillStyle=col;g.fillText(name,p[0]+11,p[1]-5)}
+function scene(){
+  back=document.createElement('canvas');const g=size(back,W,H),m=c.mesh;
+  $('scale').textContent='';
+  if(!m){g.fillStyle='#a5c3d6';g.textAlign='center';g.font='16px sans-serif';g.fillText(r.planning_error?'规划无解 · 未生成模拟轨迹':'缺少地形或航迹数据',W/2,H/2);project=null;draw();return}
+  const [[e,n],[E,N]]=m.bounds,dx=E-e,dy=N-n,ca=Math.cos(cam.yaw),sa=Math.sin(cam.yaw),cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+  const ex=clamp(Math.max(dx,dy)*.18/Math.max(1,m.max-m.min),1,5);
+  function raw([x,y,z]){x-=(e+E)/2;y-=(n+N)/2;const a=x*ca-y*sa,b=x*sa+y*ca,h=(z-m.min)*ex;return [a,-b*sp-h*cp,b*cp-h*sp]}
+  const v=[],k=m.size;
+  for(let j=0;j<k;j++)for(let i=0;i<k;i++)v.push([e+dx*i/(k-1),n+dy*j/(k-1),m.heights[j][i]]);
+  const all=[...v,...c.plan,...c.trace,...c.old].map(raw),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
+  const l=Math.min(...xs),u=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys),scale=Math.min((W-66)/(u-l),(H-105)/(b-t))*cam.zoom;
+  project=p=>{const [x,y,d]=raw(p);return [W/2+cam.x+(x-(l+u)/2)*scale,H/2+14+cam.y+(y-(b+t)/2)*scale,d]};
+  $('scale').textContent=`垂直 ×${fmt(ex)} · 缩放 ${fmt(cam.zoom)}×`;
+  if(enabled('terrain')){
+    const vp=v.map(project),faces=[];
+    for(let j=0;j<k-1;j++)for(let i=0;i<k-1;i++){
+      const a=j*k+i,d=a+k+1,z=(v[a][2]+v[d][2])/2,f=(z-m.min)/Math.max(1,m.max-m.min),shade=clamp((v[a+1][2]-v[a+k][2])*ex*k/Math.max(dx,dy),-1,1);
+      const fill=m.water_level!=null&&z<=m.water_level+.1?'#164465':`hsl(${174-125*f} 26% ${21+25*f+shade*9}%)`;
+      faces.push([a,d,(vp[a][2]+vp[d][2])/2,fill]);
+    }
+    faces.sort((a,b)=>b[2]-a[2]);
+    for(const [a,d,depth,fill] of faces){g.beginPath();for(const i of [a,a+1,d,a+k])g.lineTo(vp[i][0],vp[i][1]);g.closePath();g.fillStyle=fill;g.fill();g.lineWidth=.55;g.strokeStyle='#9fcbd030';g.stroke()}
+  }
+  for(const af of c.fields){const ends=af.endpoints.map(p=>project([...p,af.elevation]));line(g,ends,'#96bbff',6);line(g,ends,'#132b49',2,[4,3])}
+  if(enabled('old'))line(g,c.old.map(project),'#ff9edc',2,[6,5]);
+  if(enabled('plan'))line(g,c.plan.map(project),'#f4fbff',5,[7,5]);
+  if(enabled('actual')){
+    const points=c.trace.map(project);line(g,points,'#04101c',3.9);
+    for(let i=0,j=1;j<=points.length;j++)if(j===points.length||c.trace[j][3]!==c.trace[i][3]){line(g,points.slice(i,j+1),color(c.trace[i][3]),2.5);i=j}
+  }
+  if(c.gate)tag(g,project([c.gate.east,c.gate.north,c.gate.elevation]),'检查点','#ffce68');
+  if(c.oldGate&&enabled('old')&&c.oldGate.name!==c.gate?.name)tag(g,project([c.oldGate.east,c.oldGate.north,c.oldGate.elevation]),'原检查点','#ff9edc');
+  if(c.trace.length&&enabled('actual')){tag(g,project(c.trace[0]),'起点','#adf3fd');tag(g,project(c.trace.at(-1)),r.reason==='stopped'?'停稳':'模拟终点',r.complete?'#a4f4c5':'#ff9887')}
+  const angle=Math.atan2(-ca*sp,-sa),x=W-37,y=53;line(g,[[x,y],[x+19*Math.cos(angle),y+19*Math.sin(angle)]],'#97b3ca',2);g.fillStyle='#c7e0f3';g.fillText('N',x+27*Math.cos(angle)-4,y+27*Math.sin(angle)+4);
+  draw();
+}
+const tx=t=>45+(CW-60)*t/(end||1);
+function buildChart(){
+  chartBack=document.createElement('canvas');const g=size(chartBack,CW,CH);if(!end)return;
+  const maxI=Math.ceil(Math.max(1,...c.trace.map(p=>p[4]),...c.stages.map(s=>s.limit||0))/100)*100;
+  const minH=Math.floor(Math.min(...c.trace.map(p=>Math.min(p[2],p[2]-p[5])))/100)*100,maxH=Math.max(minH+100,Math.ceil(Math.max(...c.trace.map(p=>p[2]))/100)*100);
+  const iy=v=>74-61*v/maxI,hy=v=>151-61*(v-minH)/(maxH-minH);
+  g.font='11px Consolas,monospace';g.fillStyle='#94abbf';g.textAlign='right';
+  for(const [y,val] of [[13,maxI],[74,0],[90,maxH],[151,minH]]){line(g,[[45,y],[CW-15,y]],'#314252');g.fillText(val,40,y+4)}
+  for(const s of c.stages){const a=tx(s.start),b=tx(s.end);g.fillStyle=color(s.name)+'12';g.fillRect(a,13,b-a,138);g.fillStyle=color(s.name);g.fillRect(a,6,b-a,3);if(s.limit!=null)line(g,[[a,iy(s.limit)],[b,iy(s.limit)]],'#ff8b76',1.5,[5,3])}
+  line(g,c.trace.map(p=>[tx(p[6]),iy(p[4])]),'#64deff',1.8);line(g,c.trace.map(p=>[tx(p[6]),hy(p[2]-p[5])]),'#65caa3',1.2);line(g,c.trace.map(p=>[tx(p[6]),hy(p[2])]),'#ffce72',1.8);
+  for(const [t,col] of [[r.checkpoint_s,'#ffce68'],[r.replan?.time,'#ff9edc']])if(t!=null)line(g,[[tx(t),6],[tx(t),151]],col,1.5,[3,3]);
+  g.fillStyle='#94abbf';for(let i=0;i<=5;i++){g.textAlign=i===5?'right':'center';g.fillText(fmt(end*i/5,0)+'s',tx(end*i/5),169)}
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);ctx.drawImage(back,0,0,W,H);plot.clearRect(0,0,CW,CH);plot.drawImage(chartBack,0,0,CW,CH);
+  $('play').textContent=playing?'Ⅱ 暂停':'▶ 播放';$('clock').textContent=end?`${fmt(now)} / ${fmt(end)} s`:'无回放';$('time').value=now;$('readout').textContent='';if(!end)return;
+  const pts=c.trace;let lo=0,hi=pts.length-1;while(lo<hi){let m=Math.ceil((lo+hi)/2);if(pts[m][6]<=now)lo=m;else hi=m-1}
+  const a=pts[lo],b=pts[lo+1]||a,q=clamp((now-a[6])/(b[6]-a[6]||1),0,1),p=a.map((v,i)=>i===3?v:v+(b[i]-v)*q);
+  if(project&&enabled('actual')){const pos=project(p);dot(ctx,pos,'#071322',8);dot(ctx,pos,color(p[3]),6);dot(ctx,pos,'white',3)}
+  line(plot,[[tx(now),4],[tx(now),154]],'#fff',1.4);
+  $('readout').textContent=`${p[3]}　 IAS ${fmt(p[4])} km/h　 海拔 ${fmt(p[2],0)} m　 AGL ${fmt(p[5],0)} m`;
+  [...$('stages').children].forEach((tr,i)=>{const s=c.stages[i];tr.classList.toggle('active',s.name===p[3]&&a[6]>=s.start&&a[6]<=s.end)});
+}
+function seek(t){playing=false;now=clamp(t,0,end);draw()}
+function tick(t){if(!playing)return;now=Math.min(end,now+Math.min(t-last,150)*parseFloat($('rate').value)/1000);last=t;if(now>=end)playing=false;draw();if(playing)requestAnimationFrame(tick)}
+$('play').onclick=()=>{if(playing){seek(now);return}if(now>=end)now=0;playing=true;last=performance.now();requestAnimationFrame(tick)};
+$('time').oninput=e=>seek(+e.target.value);$('pick').onchange=e=>select(+e.target.value);$('next').onclick=()=>select((+$('pick').value+1)%cases.length);
+$('reset').onclick=reset;$('top').onclick=()=>{cam.yaw=0;cam.pitch=Math.PI/2;cam.x=cam.y=0;scene()};
+for(const id of ['actual','terrain','plan','old'])$(id).onclick=()=>{$(id).classList.toggle('on');scene()};
+view.onpointerdown=e=>{drag={...cam,x0:e.clientX,y0:e.clientY,pan:e.shiftKey};view.setPointerCapture(e.pointerId)};
+view.onpointermove=e=>{if(!drag)return;const x=e.clientX-drag.x0,y=e.clientY-drag.y0;if(drag.pan){cam.x=drag.x+x;cam.y=drag.y+y}else{cam.yaw=drag.yaw+x*.008;cam.pitch=clamp(drag.pitch+y*.007,.1,Math.PI/2)}scene()};
+view.onlostpointercapture=()=>drag=null;view.onwheel=e=>{e.preventDefault();cam.zoom=clamp(cam.zoom*Math.exp(-e.deltaY*.001),.5,8);scene()};
+function scrub(e){seek((e.clientX-chart.getBoundingClientRect().left-45)/(CW-60)*end)}
+chart.onpointerdown=e=>{chart.setPointerCapture(e.pointerId);scrub(e)};chart.onpointermove=e=>{if(chart.hasPointerCapture(e.pointerId))scrub(e)};
+window.addEventListener('resize',resize);select(0);
+</script></body></html>

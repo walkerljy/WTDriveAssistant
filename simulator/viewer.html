@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IL-28 · 飞行模拟实验室</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#58e4ce;--amber:#ffb25f;--line:#293541;--dim:#99acbd}
+body{margin:0;background:#0a1017;color:#edf5fb;font:14px "Microsoft YaHei UI",sans-serif}
+main{max-width:1760px;margin:auto;padding:0 2.3vw 22px}
+header,.row,.tools,.transport,.legend{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{min-height:78px;padding:14px 0}
+h1,h2{margin:0;font-size:19px;font-weight:600}
+h2{font-size:15px}
+b,output,time,.mono{font-family:Consolas,monospace;font-variant-numeric:tabular-nums}
+.brand{width:35px;height:35px;background:var(--mint);clip-path:polygon(50% 0,57% 32%,100% 65%,100% 76%,57% 57%,56% 82%,70% 95%,70% 100%,50% 94%,30% 100%,30% 95%,44% 82%,43% 57%,0 76%,0 65%,43% 32%)}
+small,.dim{color:var(--dim);font-size:12px}
+.push{margin-left:auto}
+select,button{background:#1b2733;border:1px solid #334453;color:#e3edf6;border-radius:6px;font:inherit;font-size:13px;padding:8px 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--mint)}
+button.active,#play{background:var(--mint);border-color:transparent;color:#0b2525;font-weight:bold}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 302px;gap:14px}
+section,aside{background:#121c27;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#stage{position:relative;min-height:clamp(356px,49vh,680px);flex:1;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#scene,#map{position:absolute;inset:0}
+#scene,#plot{cursor:grab;touch-action:none}
+#scene:active{cursor:grabbing}
+#plot{height:158px;cursor:crosshair}
+.overlay{position:absolute;left:19px;right:19px;top:17px;pointer-events:none;text-shadow:0 1px 4px #081928}
+.overlay.bottom{top:auto;bottom:15px}
+.overlay button{pointer-events:auto;background:#101e30b8;border-color:#ffffff42}
+#mode{color:white;font-size:13px;background:#0c1d2dba;padding:7px 11px;border-radius:5px}
+#err{color:#ffcb81;font-size:15px}
+.transport{padding:12px 16px;gap:10px}
+#play{min-width:48px}
+input{accent-color:var(--mint);flex:1;min-width:100px;cursor:pointer}
+aside{display:flex;flex-direction:column}
+.block{padding:16px 18px;border-bottom:1px solid var(--line)}
+.block:last-child{border:0;flex:1;display:flex;flex-direction:column}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;margin-top:15px}
+.metrics b{display:block;font-size:21px;margin-top:4px;font-weight:500}
+.meter{display:grid;grid-template-columns:40px 1fr 50px;align-items:center;margin-top:13px;color:#c4d2df;font-size:13px}
+.meter b{text-align:right}
+.track{background:#2e3f50;height:6px;border-radius:3px;position:relative}
+.track:after{content:"";position:absolute;left:50%;top:-3px;height:12px;width:1px;background:#91a1b1}
+.fill{position:absolute;height:100%;background:var(--mint)}
+.map-frame{position:relative;flex:1;margin-top:10px;min-height:115px}
+.chart{margin-top:14px;padding:14px 18px 10px}
+.legend{font-size:12px;gap:9px}
+.legend i{height:3px;width:21px;background:var(--mint)}
+.legend i:last-of-type{background:var(--amber)}
+.tools{margin-bottom:8px}
+#axis{display:flex;gap:3px}
+#axis button{padding:6px 13px}
+#readout{font-size:13px;color:#cbd8e3}
+footer{margin:10px 0;line-height:1.8;color:var(--dim);font-size:12px}
+#trial{background:#192633;border-top:1px solid var(--line);padding:12px 16px}
+#trial label{display:flex;align-items:center;gap:6px;flex:1}
+#trial input{accent-color:var(--amber);width:110px}
+#trial output{color:var(--amber);min-width:42px}
+#try{color:var(--amber)}
+#try:disabled{color:var(--dim);cursor:default}
+@media(max-width:950px){.layout{grid-template-columns:1fr}aside{display:grid;grid-template-columns:repeat(3,1fr)}.block{padding:12px}.metrics b{font-size:16px}.meter{grid-template-columns:35px 1fr 45px}}
+@media(max-width:700px){aside{grid-template-columns:1fr 1fr}.block:first-child{grid-column:span 2}header .push{margin:0}header{gap:10px}.overlay{left:10px;right:10px}.row{gap:7px}.transport{padding:10px}input{order:5;flex-basis:100%}.chart{padding:12px}.tools{gap:8px}.legend{margin-left:0}#stage{min-height:320px}#readout{margin-left:0}}
+</style>
+<main>
+<header><span class="brand"></span><h1>飞行模拟实验室</h1><b class="dim">IL-28</b>
+<select class="push" id="flight" aria-label="试飞记录"><option value="0">验证飞行 · 12月21日 13:12</option><option value="1">训练飞行 · 12月21日 13:44</option></select>
+<label>预测窗口 <select id="window"><option value="5">0.5 秒</option><option value="10" selected>1 秒</option><option value="30">3 秒</option><option value="50">5 秒</option></select></label>
+</header>
+<div class="layout">
+<section style="display:flex;flex-direction:column">
+<div id="stage">
+<canvas id="scene" aria-label="三维姿态回放，拖动旋转视角"></canvas>
+<div class="overlay row"><span id="mode"></span><button id="try" class="push">试操纵</button><button id="compare">隐藏预测</button><button id="reset">复位视角</button></div>
+<div class="overlay bottom row"><span id="err" class="mono"></span><span class="push" style="font-size:12px">拖动旋转 · 滚轮缩放</span></div>
+</div>
+<div id="trial" hidden>
+<div class="row"><label>副翼<input type="range" min="-100" max="100"><output></output></label>
+<label>升降<input type="range" min="-100" max="100"><output></output></label>
+<label>方向<input type="range" min="-100" max="100"><output></output></label>
+<button id="runTrial">播放试操纵</button></div>
+<small>橙色线框按滑块舵量恒定推演，实体飞机及右侧数据为同一时刻的实测参考。调整滑块预览终点。</small>
+</div>
+<div class="transport">
+<button id="home" title="回到片段起点">|◀</button><button id="play" aria-label="播放或暂停">▶</button>
+<time id="now"></time><input aria-label="时间轴" type="range" min="0" step=".01" id="seek"><time id="total" class="dim"></time>
+<select aria-label="播放倍速" id="speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option></select>
+</div>
+</section>
+<aside>
+<div class="block"><div class="row"><h2>实测状态</h2><small class="push" id="stamp"></small></div><div id="metrics" class="metrics"></div></div>
+<div class="block"><h2>实测舵面</h2><div id="meters"></div></div>
+<div class="block"><div class="row"><h2>实测航迹</h2><small class="push">北 ↑</small></div><div class="map-frame"><canvas id="map"></canvas></div></div>
+</aside>
+</div>
+<section class="chart">
+<div class="tools"><h2>角速度 <small>°/s</small></h2><div id="axis"><button class="active">滚转</button><button>俯仰</button><button>偏航</button></div>
+<output id="readout"></output><div class="legend push"><i></i>实测<i></i>模型预测</div></div>
+<canvas id="plot" aria-label="前后各十秒角速度，点击定位"></canvas>
+</section>
+<footer>时间轴从主片段起点计时，右侧显示原始记录秒数。模型每个窗口用实测姿态和角速度初始化，输入记录的三轴舵量，窗口内表速固定。仅在表速 350–650 km/h 的空中片段预测，训练时剔除放轮或放襟翼的样本。地景为示意。空格播放，方向键逐帧。</footer>
+</main>
+<script>
+const flights = /*FLIGHTS*/;
+const model = /*MODEL*/;
+/*VIEWER*/
+</script>
+</html>

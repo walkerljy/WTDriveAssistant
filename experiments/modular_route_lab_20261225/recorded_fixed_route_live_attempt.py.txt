@@ -1,0 +1,474 @@
+"""记录任务实机飞控（第一阶段：仅地面→地面）。
+
+与 dynamic_flight.py 平行：复用同一 8111/vJoy/热键/前景锁/日志基础设施，
+但按固定阿富汗记录任务飞，不动态选目标和机场。不是实机验证过的自动驾驶；
+必须先读 RECORDED_FLIGHT.md 的安全边界。
+
+本模块把离线 FullMissionPilot 的姿态/航迹律接上真机接口：
+- 油门直接用 Autopilot.power 的 C1-9/C1-10 回差控制，不假装 vJoy 有数值 throttle；
+- 起落架/33%/100%襟翼用真实 C1 按键，不用离线 SimJoystick 的内部目标字段；
+- 接地后持续油门减小(C1-10)=刹车，并在刹车阶段收襟翼到0，复制旧动态的收尾；
+- F9 鼠标指挥（vJoy保持、油门手动），Esc完全退出；停稳后检测机场重生并循环。
+"""
+from __future__ import annotations
+import json
+import math
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .console import log
+from .quick_turn import QuickTurn
+from .autopilot import Autopilot, CircuitApp
+from .control import ZERO
+from .dynamic_flight import runway_at_start
+from .telemetry import number
+from tools.compass.impact_prediction import predict_impact
+
+from experiments.modular_route_lab_20261225.full_mission_sim import FullMissionPilot, load_F_candidate, G_POINT, S_POINT, RUNWAY_HEADING
+
+HERE = Path(__file__).resolve().parent
+EXP = HERE.parents[1] / 'experiments' / 'modular_route_lab_20261225'
+
+
+@dataclass(frozen=True)
+class RecordedOptions:
+    circle_radius_m: float = 4000.0
+    circle_speed_kmh: float = 250.0
+    fg_speed_kmh: float = 250.0
+    circle_dir: str = 'right'
+    auto_drop: bool = True
+    bay_button: int = 11
+    drop_count: int = 2
+    drop_error_m: float = 40.0
+    respawn_check_s: float = 10.0
+    ground_idle_ias_max: float = 15.0
+
+    def __post_init__(self):
+        if self.circle_dir not in ('left', 'right'):
+            raise ValueError('circle_dir must be left/right')
+        if not 2500 <= self.circle_radius_m <= 6000:
+            raise ValueError('circle_radius_m outside conservative test range')
+        if not 200 <= self.circle_speed_kmh <= 300 or not 200 <= self.fg_speed_kmh <= 300:
+            raise ValueError('speed targets outside conservative range')
+        if self.drop_count < 1 or self.bay_button <= 0:
+            raise ValueError('auto drop config invalid')
+
+
+def _load_assets():
+    probe = json.loads((EXP / 'out/departure_direction_probe/gate_mode_cap5_free_b000.json').read_text(encoding='utf8'))
+    bomb = json.loads((EXP / 'out/bomb_run_plan_RECORDED_T1.json').read_text(encoding='utf8'))
+    auto = json.loads((EXP / 'out/auto_taut_plan.json').read_text(encoding='utf8'))['chosen']
+    return probe['commands'], dict(bomb=bomb, auto=auto)
+
+
+class RecordedMissionPilot(FullMissionPilot):
+    """实机 IO 适配层。姿态内环、油门按键和起落架/襟翼按键都走 Autopilot/VJoyAxes。"""
+
+    def __init__(self, profiles, allow_integral=False, *, unrestricted=False, options=None):
+        actions, plan = _load_assets()
+        target = dict(name='TO-recorded', east=40725.82, north=-49610.69, altitude=2169.0)
+        self.recorded_options = options or RecordedOptions()
+        self.manual_mouse = False
+        self.awaiting_respawn = False
+        self.respawn_confirmed = False
+        self.landed_at = None
+        self.next_respawn_check = None
+        self._last_ground_cleanup = False
+        self._drops_sent = 0
+        self._bay_sent_at = None
+        self._pending_drops = 0
+        self._last_drop_at = None
+        self.advisories = ()
+        self._last_advisory_note = ''
+        self._manual_restore = None
+        super().__init__(profiles, target=target, actions=actions, stage='program', route_plan=plan,
+                         gamma_deg=5.0, capture_tau_s=1.5, level_sink_limit_m_s=0.8, cleanup_agl_m=20.0,
+                         full_f_t=80.0, full_ef_clearance=120.0, full_return_mode='circle',
+                         full_circle_dir=self.recorded_options.circle_dir,
+                         full_circle_radius_m=self.recorded_options.circle_radius_m,
+                         full_circle_speed=self.recorded_options.circle_speed_kmh,
+                         full_fg_speed=self.recorded_options.fg_speed_kmh, stop_at='LAND')
+        from lab.terrain import Terrain
+        self.terrain = Terrain('air_afghan')
+        self.allow_ground_roll = True
+        self.ground_roll_active = False
+        self.want_brake = False
+
+    def begin_recorded_ground(self, joy, strip):
+        """在记录机场起点开始全新一轮，清除上一轮全部规划/圆/下降/投放状态。"""
+        self.takeoff_strip = strip
+        self.start(joy)
+        self.program_info = None; self.done_reason = None; self.plan_ctx = None; self.prof_data = None
+        self.rollout_active = False; self.route_started = False; self.route_t0 = None; self.crossing_state = None
+        self.segment = '起飞→P'; self.route_time = 0.0; self.tent = None; self.tent_peak_state = None
+        self.after_d = False; self.poststage = None; self.ef_ctx = None; self.fg_ctx = None; self.circle_ctx = None
+        self.full = dict(events=[], enabled=True); self.turn_target_heading = None
+        self.allow_ground_roll = True; self.ground_roll_active = False; self.want_brake = False
+        self.manual_mouse = False; self._manual_restore = None
+        self.awaiting_respawn = False; self.respawn_confirmed = False
+        self.landed_at = None; self.next_respawn_check = None
+        self._last_ground_cleanup = False; self._drops_sent = 0; self._bay_sent_at = None
+        self._pending_drops = 0; self._last_drop_at = None; self.advisories = (); self._last_advisory_note = ''
+
+    # ---- real joystick compatible power/flaps: override the offline SimJoystick assumptions ----
+    def power(self, target):
+        """Exact Autopilot C1-9/C1-10 fixed-value controller; self.throttle tracks command estimate."""
+        if target < 0:
+            self.joy.throttle_down(hold=True)
+            self.drive = -1
+            return
+        now = self.previous.at
+        error = target - self.throttle
+        margin = 0 if target == 0 else 6
+        if self.drive and error * self.drive <= margin:
+            self.joy.throttle_stop()
+            self.drive = 0
+            self.next_power = now + 1.25
+        if not self.drive and abs(error) > margin and (now >= self.next_power or self.phase == '滑跑' and error > 50):
+            self.drive = 1 if error > 0 else -1
+            (self.joy.throttle_up if error > 0 else self.joy.throttle_down)(hold=True)
+
+    def _select_full_flaps(self, sample):
+        # 真机从33%到下一档只按一次襟翼下放脉冲；不能写 SimJoystick 的 flap_target。
+        if self.previous.flaps is not None and 33 <= self.previous.flaps < 98:
+            self.joy.flaps_down()
+            if hasattr(self.joy, 'event'):
+                self.joy.event('flaps_full_pulse', 100.0)
+
+    def guide(self, sample, x, y, h):
+        # 实机8111的无线电高度/爬升率在低空可能抖动，不能只靠TakeoffPilot那一次判断。
+        # 起飞后只要高度已建立，持续请求收轮/收襟翼，直到真实遥测到位；不依赖弹舱/阶段。
+        if not self.manual_mouse and h > 15.0 and (sample.vy is None or sample.vy > 0.0):
+            self.configure(False, 0.0)
+        return super().guide(sample, x, y, h)
+
+    def stationary_allowed(self, sample):
+        return sample.ias < self.recorded_options.ground_idle_ias_max and (
+            not self.engaged or self.phase in ('启动', '滑跑', '刹车', '停稳', '接地刹车滑跑', '跑道内停稳'))
+
+    def inhibit(self, sample):
+        fault = Autopilot.inhibit(self, sample)
+        return fault
+
+    def release(self, reason):
+        manual = reason in ('已手动退出接管，等待新遥测', '切换窗口，等待遥测', '游戏离开前台，退出接管')
+        self._pending_drops = 0
+        super().release(reason)
+        if manual:
+            self.manual_mouse = False
+            self.awaiting_respawn = False
+            self.respawn_confirmed = False
+
+    def enter_mouse_control(self):
+        self._manual_restore = (self.phase, bool(getattr(self, 'ground_roll_active', False)))
+        self.manual_mouse = True
+        self.phase = '鼠标操控'
+        self.ground_roll_active = False
+        if self.orientation is not None:
+            from .geometry import axes
+            self.target = axes(self.orientation)[0]
+        joy = getattr(self, 'joy', None)
+        if joy is not None:
+            joy.throttle_stop()
+        self.drive = 0
+        self.note = '鼠标指挥目标方向（vJoy 保持）；油门交回手动'
+
+    def resume_from_mouse(self):
+        """F9返回自动：不重置任务航段，只把姿态/油门控制权收回并同步油门估计。"""
+        if not self.manual_mouse or not self.engaged:
+            return False
+        self.manual_mouse = False
+        if self._manual_restore is not None:
+            self.phase, self.ground_roll_active = self._manual_restore
+        self._manual_restore = None
+        from .geometry import axes
+        if self.orientation is not None:
+            self.target = axes(self.orientation)[0]
+        self.integral = ZERO; self.reference = ZERO; self.output = ZERO; self.drive = 0
+        self.joy.throttle_stop()
+        state = getattr(getattr(self, 'raw', None), 'state', None)
+        if isinstance(state, dict):
+            throttle = number(state, 'throttle 1, %')
+            if throttle is not None:
+                self.throttle = throttle
+        self.note = 'F9恢复自动：继续当前固定任务（未重置航段）'
+        return True
+
+    def _infer_ground(self, s):
+        # 实机没有独立 ground 字段：无线电高度低且起落架放下，或用记录机场高度推算接触。
+        if s.gear is None:
+            return False
+        if s.agl is not None and s.agl <= 3.5 and s.gear >= 99:
+            return True
+        if self.poststage == 'FLARE' and s.gear >= 99 and s.height is not None:
+            return s.height - 1969.0 <= 0.3
+        return False
+
+    def _attempt_auto_drop(self, s):
+        o = self.recorded_options
+        if not o.auto_drop or self._drops_sent >= o.drop_count:
+            return
+        # poststage 只有D以后才非空；固定发射窗口仅去程005°轰炸平飞。
+        if self.poststage is not None or self.segment != '轰炸平飞 C→D' or self.program_info is None:
+            return
+        if self._bay_sent_at is None:
+            self.joy.toggle_bay(o.bay_button)
+            self._bay_sent_at = s.at
+            self.note = f'已发开舱 C1-{o.bay_button}（实机结果未知）'
+            log('记录任务：' + self.note)
+            return
+        if s.at - self._bay_sent_at < 2.0:
+            return
+        target = self.route_plan['bomb']['target']
+        def surface(east, north):
+            return self.terrain.at(s.east + east, s.north + north)
+        track = math.atan2(s.map_dx, -s.map_dy) if None not in (s.map_dx, s.map_dy) and (s.map_dx or s.map_dy) else s.yaw
+        point = predict_impact(s.height, math.degrees(track), s.tas / 3.6, s.vy, surface, self.terrain.cell)
+        if point is None:
+            return
+        err = math.hypot(s.east + point[0] - target['east'], s.north + point[1] - target['north'])
+        if err <= o.drop_error_m and self.joy.drop_bomb_series():
+            self._drops_sent += 1
+            self._last_drop_at = s.at
+            self._pending_drops = o.drop_count - self._drops_sent
+            self.note = f'已发投放 {self._drops_sent}/{o.drop_count}，预测误差{err:.0f}m；实机结果未知'
+            log('记录任务：' + self.note)
+
+    def _service_drop_series(self, s):
+        """旧动态0.16s连投节奏；仅在显式启用auto_drop后工作。"""
+        if not self.recorded_options.auto_drop or self._pending_drops <= 0 or self._last_drop_at is None:
+            return
+        elapsed = s.at - self._last_drop_at
+        if elapsed > .5:
+            self._pending_drops = 0; self.note = '连投超时，取消剩余投放'; log('记录任务：' + self.note)
+        elif elapsed >= .16 and self.joy.drop_bomb_series():
+            self._drops_sent += 1; self._pending_drops -= 1; self._last_drop_at = s.at
+            self.note = f'已发投放 {self._drops_sent}/{self.recorded_options.drop_count}（实机结果未知）'
+            log('记录任务：' + self.note)
+
+    def _update_advisories(self, s):
+        """旧动态进近异常判据；只告警，不改变航迹、不自动复飞。"""
+        alerts = []
+        if self.poststage in ('FINAL', 'FLARE'):
+            s_along, cross = self.runway_coords(s.east, s.north)
+            if s.ias is not None and s.ias >= 320.0:
+                alerts.append(f'进近IAS偏高{s.ias:.0f}≥320')
+            if abs(cross) > 450.0:
+                alerts.append(f'横向偏离{abs(cross):.0f}m>450')
+            if self.poststage == 'FINAL':
+                href = G_POINT['altitude'] + math.tan(math.radians(5.0)) * (s_along - 4000.0)
+                err = s.height - href
+                if abs(err) > 80.0:
+                    alerts.append(f'5°下滑高差{err:+.0f}m>80')
+                x_after = 3200.0 - s_along
+                if x_after < 0 and s.agl is not None and s.agl < min(75.0, 10.0 - .06 * x_after):
+                    alerts.append(f'跑道前低高度告警AGL{s.agl:.1f}m')
+        if tuple(alerts) != self.advisories:
+            self.advisories = tuple(alerts)
+            text = '；'.join(alerts) if alerts else ''
+            if text and text != self._last_advisory_note:
+                log('记录任务告警（只提示，不复飞）：' + text)
+            self._last_advisory_note = text
+
+    def step(self):
+        s = self.previous
+        if s is None:
+            return None
+        if self.manual_mouse:
+            return QuickTurn.step(self)
+        self.telemetry_now = {'ground': self._infer_ground(s)}
+        if self.ground_roll_active:
+            # 实机刹车：持续按住 C1-10，杆舵回中；接地后确认轮载，逐一收襟翼到0。
+            self.power(-1)
+            self.output = ZERO
+            self.reference = ZERO
+            if not self._last_ground_cleanup:
+                self._last_ground_cleanup = True
+                log('记录任务：接地后保持C1-10刹车、杆舵回中，开始收襟翼')
+            if s.gear is not None and s.gear >= 99:
+                self.configure(True, 0.0)
+            if s.ias is not None and s.ias <= self.recorded_options.ground_idle_ias_max:
+                if self.phase != '停稳':
+                    self.phase = '停稳'
+                    self.landed_at = s.at
+                    self.next_respawn_check = s.at + self.recorded_options.respawn_check_s
+                    log(f'记录任务：已停稳，持续刹车；每{self.recorded_options.respawn_check_s:g}s检查机场起点重生')
+                self._check_respawn(s)
+            return ZERO
+        self._update_advisories(s)
+        self._service_drop_series(s)
+        out = super().step()
+        if out is not None and not self.manual_mouse:
+            self._attempt_auto_drop(s)
+        return out
+
+    def _check_respawn(self, s):
+        raw = self.raw
+        objects = getattr(raw, 'objects', None)
+        if not isinstance(objects, list) or self.next_respawn_check is None or s.at < self.next_respawn_check:
+            return
+        self.next_respawn_check = s.at + self.recorded_options.respawn_check_s
+        strip = runway_at_start(s, objects)
+        if strip is None:
+            return
+        self.awaiting_respawn = False
+        self.respawn_confirmed = True
+        # 不在此处自行重飞：由 App.auto_engage 在遥测稳定后重建一轮，避免在加载抖帧中带旧状态继续。
+        self.note = '检测到机场起点重生，准备新一轮（等待遥测稳定）'
+        log('记录任务：' + self.note)
+
+
+class RecordedMissionApp(CircuitApp):
+    """并行入口 App：复用 CircuitApp/CombinedApp 的运行时和指南针，飞行状态换成本固定任务。"""
+    quick_controller = RecordedMissionPilot
+
+    def __init__(self, args, profiles):
+        super().__init__(args, profiles)
+        self.control.recorded_options = getattr(args, 'recorded_options', None) or RecordedOptions()
+        self._ground_strip = None
+        self._airborne_start = False
+
+    def draw(self, *, clear=True):
+        # 使用联合版的指南针/遥测文字叠加，再画固定任务规划小地图。
+        from .combined_runtime import CombinedApp
+        CombinedApp.draw(self, clear=False)
+        self._draw_recorded_minimap()
+
+    def _draw_recorded_minimap(self):
+        c = self.control; s = c.previous
+        if not c.engaged or s is None or not self.area or c.manual_mouse:
+            return
+        canvas = self.canvas
+        # runtime.App.area = (pid, screen_x, screen_y, width, height)，不是4元组。
+        w, h = self.area[-2:]
+        size = min(300, round(h * .30), round(w * .27))
+        x, y = w - size - 20, h - size - 32
+        canvas.create_rectangle(x, y, x + size, y + size, outline='#7edfd0', fill='#10212c', stipple='gray75')
+        # 固定规划链：S→TO→实际/名义A→B→C→D→E→F→G→跑道北端N→S。
+        a = (c.program_info or {}).get('A_actual') if isinstance(c.program_info, dict) else None
+        b = (c.program_info or {}).get('B_arc') if isinstance(c.program_info, dict) else None
+        bomb = c.route_plan.get('bomb', {})
+        entry = bomb.get('entry') or {}
+        target = bomb.get('target_point') or bomb.get('target') or {}
+        full = getattr(c, 'full', {})
+        F = full.get('F') or load_F_candidate(80.0)
+        E = full.get('E') or dict(east=48605.63, north=27493.08)
+        S = (41994.61, -54447.03); N = (41182.6, -51351.7); G = (G_POINT['east'], G_POINT['north'])
+        route = [('S', S), ('TO', (40725.52, -49609.52)), ('A', (a['east'], a['north']) if a else (39694.66, -36758.30)),
+                 ('B', (b['east'], b['north']) if b else (52147.83, 21354.67))]
+        if entry: route.append(('C', (entry['east'], entry['north'])))
+        if target: route.append(('D', (target['east'], target['north'])))
+        route += [('E', (E['east'], E['north'])), ('F', (F['east'], F['north'])), ('G', G), ('N', N), ('S', S)]
+        circle = full.get('circle') or {}
+        center = circle.get('center'); radius = circle.get('radius_target_m', 0.0)
+        pts = [p for _, p in route] + [(s.east, s.north)]
+        if center: pts += [(center[0]-radius, center[1]), (center[0]+radius, center[1]), (center[0], center[1]-radius), (center[0], center[1]+radius)]
+        es = [p[0] for p in pts]; ns = [p[1] for p in pts]
+        min_e, max_e, min_n, max_n = min(es), max(es), min(ns), max(ns)
+        span = max(max_e-min_e, max_n-min_n, 1.0); scale = (size-54)/span
+        cx = x + size/2 - (max_e+min_e)*scale/2
+        cy = y + size/2 + 8 + (max_n+min_n)*scale/2
+        def xy(e, n): return cx+e*scale, cy-n*scale
+        # 规划折线。
+        coords = []
+        for _, (e, n) in route:
+            coords.extend(xy(e, n))
+        canvas.create_line(*coords, fill='#122d3d', width=6)
+        canvas.create_line(*coords, fill='#62e5d2', width=2.4)
+        # R=4 km 实际/规划减速圈。
+        if center:
+            p1 = xy(center[0]-radius, center[1]+radius); p2 = xy(center[0]+radius, center[1]-radius)
+            canvas.create_oval(p1[0], p1[1], p2[0], p2[1], outline='#c4a5ff', width=2.2)
+        # 关键点、跑道与当前飞机。
+        for key in ('TO', 'A', 'B', 'C', 'D', 'E', 'F', 'G'):
+            found = next((p for k, p in route if k == key), None)
+            if found is None: continue
+            u, v = xy(*found)
+            color = '#ffd166' if key in ('D', 'F', 'G') else '#b9f5eb'
+            canvas.create_oval(u-3.2, v-3.2, u+3.2, v+3.2, fill=color, outline='#122337')
+            canvas.create_text(u+6, v-1, text=key, anchor='w', fill=color, font=('Segoe UI', 9, 'bold'))
+        u, v = xy(s.east, s.north); a0, b0 = math.sin(s.yaw), math.cos(s.yaw)
+        canvas.create_polygon(u+11*a0, v-11*b0, u-7*a0+7*b0, v+7*b0+7*a0, u-4*a0, v+4*b0,
+                              u-7*a0-7*b0, v+7*b0-7*a0, fill='white', outline='#10212c')
+        canvas.create_text(x+9, y+12, anchor='w', fill='#a9ffdf', text=f'固定记录航线 · {c.phase} · IAS {s.ias:.0f}')
+        opts = c.recorded_options
+        canvas.create_text(x+9, y+size-11, anchor='w', fill='#ffdc85', text=f'R{opts.circle_radius_m/1000:g}km/{opts.circle_speed_kmh:.0f} · 自动投放 {"开" if opts.auto_drop else "关"}')
+
+    def auto_engage(self):
+        # 停稳→确认重生→重载遥测跳变令Assist reset→稳定后自动重建一轮。
+        c = self.control
+        if not c.respawn_confirmed or c.manual_mouse or c.reason != '就绪':
+            return False
+        s = c.previous; raw = c.raw
+        if s is None or raw is None or not isinstance(getattr(raw, 'objects', None), list):
+            return False
+        strip = self._recorded_start(s)
+        if strip is None:
+            return False
+        self._ground_strip = strip
+        return True
+
+    def may_engage(self):
+        c = self.control; s = c.previous; raw = c.raw
+        if s is None or raw is None or not isinstance(getattr(raw, 'objects', None), list):
+            return False
+        strip = self._recorded_start(s)
+        if strip is None:
+            log('记录任务：未识别到友方跑道起点，停稳对正后再按F8。')
+            return False
+        c.strip = strip; self._ground_strip = strip
+        return True
+
+    def _recorded_start(self, s):
+        # 与上一代动态一致：识别到任一友方跑道起点即可，不在入口用离线坐标/航向卡死。
+        from .autopilot import Runway
+        return Runway.find(s, self.control.raw.objects)
+
+    def on_engaged(self):
+        c = self.control
+        c.strip = self._ground_strip
+        c.takeoff_strip = self._ground_strip
+        if getattr(c, 'respawn_confirmed', False):
+            log('记录任务：检测到机场起点重生，重建新一轮固定任务。')
+        c.begin_recorded_ground(self.joystick, self._ground_strip)
+        log('记录任务：已接管——固定记录航线（R4km/250，33%襟翼≤300，F→G250）；F9鼠标，Esc退出；仅告警不复飞。')
+
+    def release_enters_mouse(self):
+        return True
+
+    def release_hint(self):
+        return f'{self.hotkeys["release"]} 鼠标接管/恢复，Esc 完全退出接管'
+
+    def mouse_capture_enabled(self):
+        return bool(self.control.manual_mouse)
+
+    def _mouse_enter(self):
+        c = self.control
+        c.enter_mouse_control()
+        log('记录任务：F9切换鼠标指挥（vJoy保持、油门手动），再按恢复；Esc完全退出。')
+
+    def handle_mode_keys(self, pressed):
+        c = self.control
+        if not c.engaged or 'release' not in pressed:
+            return
+        if c.manual_mouse:
+            if c.resume_from_mouse():
+                log('记录任务：F9恢复自动，继续当前任务状态。')
+        else:
+            self._mouse_enter()
+
+    def mode_status(self):
+        c = self.control
+        if not c.engaged:
+            return '  ·  记录任务：地面跑道起点停稳对正按F8'
+        if c.manual_mouse:
+            return '  ·  记录→鼠标指挥（vJoy保持、油门手动）'
+        warn = ('  ⚠ ' + '；'.join(c.advisories)) if getattr(c, 'advisories', ()) else ''
+        return '  ·  记录 ' + str(c.phase) + '  ' + str(getattr(c, 'note', '')) + warn
+
+
+if __name__ == '__main__':
+    from .__main__ import main
+    raise SystemExit(main(combined=True, circuit=True, recorded=True))

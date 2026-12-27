@@ -1,0 +1,463 @@
+{
+  "generated_at": "2026-12-23 22:47:35",
+  "notes": {
+    "terrain": "real exported grids",
+    "measured": "runway-heights.json centers/heights",
+    "synthetic": "marked per airfield/target in source fields"
+  },
+  "scenarios": {
+    "air_ladoga_plain": {
+      "level": "air_ladoga",
+      "title": "平原低地 · Ladoga（真实跑道/目标）",
+      "class_": "plains",
+      "bounds": [
+        [
+          -32768.0,
+          -32768.0
+        ],
+        [
+          32768.0,
+          32768.0
+        ]
+      ],
+      "airfields": [
+        {
+          "center": [
+            -9231.4,
+            -2373.8
+          ],
+          "elevation": 67.0,
+          "heading_deg": 0.0,
+          "length": 3200.0,
+          "endpoints": [
+            [
+              -9232.3,
+              -3973.8
+            ],
+            [
+              -9230.4,
+              -773.8
+            ]
+          ],
+          "source": "actual world.json endpoints; elevation 67.0 from 8111 snapshot H69-radio1.96",
+          "name": "LADOGA-RW1"
+        }
+      ],
+      "targets": [
+        {
+          "name": "LADOGA-T1",
+          "east": -4761.5,
+          "north": -447.6,
+          "elevation": 53.9,
+          "source": "actual world.json target"
+        },
+        {
+          "name": "LADOGA-T2",
+          "east": -11512.6,
+          "north": -1618.6,
+          "elevation": 49.5,
+          "source": "actual world.json target"
+        },
+        {
+          "name": "LADOGA-T3",
+          "east": -7346.7,
+          "north": -11425.3,
+          "elevation": 48.5,
+          "source": "actual world.json target"
+        },
+        {
+          "name": "LADOGA-T4",
+          "east": -13182.3,
+          "north": -5579.6,
+          "elevation": 57.7,
+          "source": "actual world.json target"
+        }
+      ],
+      "start_mode": "ground",
+      "ground_airfield": "LADOGA-RW1",
+      "ground_start": {
+        "east": -9231.4,
+        "north": -3973.8,
+        "altitude": 67.0,
+        "heading_deg": 0.0,
+        "ias_kmh": 0,
+        "airfield": "LADOGA-RW1"
+      },
+      "air_start": {
+        "east": -9231.4,
+        "north": -9973.8,
+        "altitude": 1267.0,
+        "heading_deg": 0.0,
+        "ias_kmh": 380
+      }
+    },
+    "tunisia_plains": {
+      "level": "tunisia",
+      "title": "平原/浅丘 · Tunisia（实测机场海拔）",
+      "class_": "plains",
+      "bounds": [
+        [
+          -32768.0,
+          -32768.0
+        ],
+        [
+          32768.0,
+          32768.0
+        ]
+      ],
+      "airfields": [
+        {
+          "name": "TUNISIA-RW1",
+          "center": [
+            -27639.6,
+            28582.8
+          ],
+          "elevation": 57.0,
+          "heading_deg": 20.0,
+          "length": 2600.0,
+          "source": "center/elevation measured in runway-heights.json; heading/length synthetic",
+          "terrain_range_along_runway": 2.5
+        },
+        {
+          "name": "TUNISIA-RW2",
+          "center": [
+            1279.1,
+            28521.0
+          ],
+          "elevation": 84.0,
+          "heading_deg": 105.0,
+          "length": 2600.0,
+          "source": "center/elevation measured in runway-heights.json; heading/length synthetic",
+          "terrain_range_along_runway": 11.0
+        }
+      ],
+      "targets": [
+        {
+          "east": -21496.8,
+          "north": 11532.7,
+          "elevation": 100.2,
+          "source": "synthetic-seeded",
+          "name": "TUNISIA-T1"
+        },
+        {
+          "east": 658.0,
+          "north": 10354.0,
+          "elevation": 31.1,
+          "source": "synthetic-seeded",
+          "name": "TUNISIA-T2"
+        },
+        {
+          "east": -7930.9,
+          "north": 7278.8,
+          "elevation": 95.6,
+          "source": "synthetic-seeded",
+          "name": "TUNISIA-T3"
+        },
+        {
+          "east": -390.7,
+          "north": 21317.8,
+          "elevation": 416.5,
+          "source": "synthetic-seeded",
+          "name": "TUNISIA-T4"
+        },
+        {
+          "east": -20563.9,
+          "north": 1279.5,
+          "elevation": 170.5,
+          "source": "synthetic-seeded",
+          "name": "TUNISIA-T5"
+        }
+      ],
+      "start_mode": "ground",
+      "ground_airfield": "TUNISIA-RW1",
+      "ground_start": {
+        "east": -28084.2,
+        "north": 27361.2,
+        "altitude": 57.0,
+        "heading_deg": 20.0,
+        "ias_kmh": 0,
+        "airfield": "TUNISIA-RW1"
+      },
+      "air_start": {
+        "east": -30136.3,
+        "north": 21723.0,
+        "altitude": 1257.0,
+        "heading_deg": 20.0,
+        "ias_kmh": 380
+      }
+    },
+    "sinai_high_mixed": {
+      "level": "avg_egypt_sinai",
+      "title": "山地/平原混合 · Sinai（1029/1446 m 高机场）",
+      "class_": "mixed-high",
+      "bounds": [
+        [
+          -65536.0,
+          -65536.0
+        ],
+        [
+          65536.0,
+          65536.0
+        ]
+      ],
+      "airfields": [
+        {
+          "name": "SINAI-RW1",
+          "center": [
+            -58161.4,
+            -53759.6
+          ],
+          "elevation": 1446.0,
+          "heading_deg": 60.0,
+          "length": 2800.0,
+          "source": "center/elevation measured in runway-heights.json; heading/length synthetic",
+          "terrain_range_along_runway": 12.0
+        },
+        {
+          "name": "SINAI-RW2",
+          "center": [
+            -39549.6,
+            -53008.8
+          ],
+          "elevation": 1028.7,
+          "heading_deg": 10.0,
+          "length": 2800.0,
+          "source": "center/elevation measured in runway-heights.json; heading/length synthetic",
+          "terrain_range_along_runway": 20.6
+        }
+      ],
+      "targets": [
+        {
+          "east": -44627.5,
+          "north": -34519.4,
+          "elevation": -20.0,
+          "source": "synthetic-seeded",
+          "name": "SINAI-T1"
+        },
+        {
+          "east": -43442.4,
+          "north": -46493.3,
+          "elevation": 773.9,
+          "source": "synthetic-seeded",
+          "name": "SINAI-T2"
+        },
+        {
+          "east": -34000.0,
+          "north": -43258.5,
+          "elevation": -20.0,
+          "source": "synthetic-seeded",
+          "name": "SINAI-T3"
+        },
+        {
+          "east": -25978.5,
+          "north": -29228.3,
+          "elevation": -20.0,
+          "source": "synthetic-seeded",
+          "name": "SINAI-T4"
+        },
+        {
+          "east": -36573.6,
+          "north": -29490.4,
+          "elevation": -20.0,
+          "source": "synthetic-seeded",
+          "name": "SINAI-T5"
+        }
+      ],
+      "start_mode": "air",
+      "ground_airfield": "SINAI-RW1",
+      "ground_start": {
+        "east": -59373.8,
+        "north": -54459.6,
+        "altitude": 1446.0,
+        "heading_deg": 60.0,
+        "ias_kmh": 0,
+        "airfield": "SINAI-RW1"
+      },
+      "air_start": {
+        "east": -64570.0,
+        "north": -57459.6,
+        "altitude": 2646.0,
+        "heading_deg": 60.0,
+        "ias_kmh": 380
+      }
+    },
+    "vietnam_valley": {
+      "level": "air_vietnam",
+      "title": "山地谷地 · Vietnam（实测 465 m 机场）",
+      "class_": "mountain-valley",
+      "bounds": [
+        [
+          -65536.0,
+          -65536.0
+        ],
+        [
+          65536.0,
+          65536.0
+        ]
+      ],
+      "airfields": [
+        {
+          "name": "VIETNAM-RW1",
+          "center": [
+            -48748.6,
+            -53970.0
+          ],
+          "elevation": 465.0,
+          "heading_deg": 75.0,
+          "length": 2400.0,
+          "source": "center/elevation measured in runway-heights.json; heading/length synthetic",
+          "terrain_range_along_runway": 22.8
+        }
+      ],
+      "targets": [
+        {
+          "east": -21186.6,
+          "north": -40945.7,
+          "elevation": 430.3,
+          "source": "synthetic-seeded",
+          "name": "VIETNAM-T1"
+        },
+        {
+          "east": -42482.2,
+          "north": -36110.6,
+          "elevation": 423.9,
+          "source": "synthetic-seeded",
+          "name": "VIETNAM-T2"
+        },
+        {
+          "east": -31580.9,
+          "north": -40604.1,
+          "elevation": 460.5,
+          "source": "synthetic-seeded",
+          "name": "VIETNAM-T3"
+        },
+        {
+          "east": -34132.8,
+          "north": -28198.2,
+          "elevation": 524.3,
+          "source": "synthetic-seeded",
+          "name": "VIETNAM-T4"
+        },
+        {
+          "east": -30345.6,
+          "north": -18518.8,
+          "elevation": 451.8,
+          "source": "synthetic-seeded",
+          "name": "VIETNAM-T5"
+        }
+      ],
+      "start_mode": "air",
+      "ground_airfield": "VIETNAM-RW1",
+      "ground_start": {
+        "east": -49907.7,
+        "north": -54280.6,
+        "altitude": 465.0,
+        "heading_deg": 75.0,
+        "ias_kmh": 0,
+        "airfield": "VIETNAM-RW1"
+      },
+      "air_start": {
+        "east": -55703.3,
+        "north": -55833.5,
+        "altitude": 1665.0,
+        "heading_deg": 75.0,
+        "ias_kmh": 380
+      }
+    },
+    "afghan_mountain": {
+      "level": "air_afghan",
+      "title": "高海拔山地 · Afghanistan（合成机场/目标）",
+      "class_": "mountain",
+      "bounds": [
+        [
+          -65536.0,
+          -65536.0
+        ],
+        [
+          65536.0,
+          65536.0
+        ]
+      ],
+      "airfields": [
+        {
+          "name": "AFGHAN-SYN-LOW",
+          "center": [
+            -9100,
+            -35000
+          ],
+          "elevation": 1525.6,
+          "heading_deg": 70.0,
+          "length": 2400.0,
+          "source": "synthetic-site-on-real-terrain",
+          "terrain_range_along_runway": 4.6
+        },
+        {
+          "name": "AFGHAN-SYN-HIGH",
+          "center": [
+            4000,
+            -47000
+          ],
+          "elevation": 2219.6,
+          "heading_deg": 110.0,
+          "length": 2200.0,
+          "source": "synthetic-site-on-real-terrain",
+          "terrain_range_along_runway": 13.6
+        }
+      ],
+      "targets": [
+        {
+          "east": -15548.6,
+          "north": -23382.0,
+          "elevation": 1839.3,
+          "source": "synthetic-seeded",
+          "name": "AFGHAN-T1"
+        },
+        {
+          "east": 22192.4,
+          "north": -17761.8,
+          "elevation": 1662.5,
+          "source": "synthetic-seeded",
+          "name": "AFGHAN-T2"
+        },
+        {
+          "east": -123.3,
+          "north": -44219.5,
+          "elevation": 2700.3,
+          "source": "synthetic-seeded",
+          "name": "AFGHAN-T3"
+        },
+        {
+          "east": -1746.4,
+          "north": -7608.7,
+          "elevation": 2074.6,
+          "source": "synthetic-seeded",
+          "name": "AFGHAN-T4"
+        },
+        {
+          "east": -46870.7,
+          "north": -34625.5,
+          "elevation": 3446.4,
+          "source": "synthetic-seeded",
+          "name": "AFGHAN-T5"
+        }
+      ],
+      "start_mode": "air",
+      "ground_airfield": "AFGHAN-SYN-LOW",
+      "ground_start": {
+        "east": -10227.6,
+        "north": -35410.4,
+        "altitude": 1525.6,
+        "heading_deg": 70.0,
+        "ias_kmh": 0,
+        "airfield": "AFGHAN-SYN-LOW"
+      },
+      "air_start": {
+        "east": -15865.8,
+        "north": -37462.5,
+        "altitude": 2725.6,
+        "heading_deg": 70.0,
+        "ias_kmh": 380
+      }
+    }
+  }
+}

@@ -1,0 +1,59 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模块航线 · 越南与丹麦任务回放</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,'Microsoft YaHei',sans-serif;background:#0a1420;color:#e8f1fc}body{margin:0 auto;padding:22px;max-width:1450px}h1{margin:0 0 8px;font-size:26px}p{color:#a5bbd2;margin:6px 0 14px;line-height:1.5} .tools,.stats,#legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}button,select{background:#18314b;color:inherit;border:1px solid #345371;border-radius:8px;padding:8px 12px;font:inherit}button{cursor:pointer}canvas{width:100%;height:clamp(370px,65vh,780px);border:1px solid #27425a;border-radius:12px;touch-action:none;display:block;background:#0b1726}.time{display:flex;gap:12px;align-items:center;margin:12px 0}.time input{flex:1;min-width:100px}span.badge{padding:6px 9px;background:#13263a;border-radius:7px}i{display:inline-block;width:11px;height:11px;border-radius:100%;margin-right:5px}#legend{font-size:13px}#status{font-variant-numeric:tabular-nums;color:#c4d9ed}#offset{font-size:13px}
+</style>
+<h1>模块航线 · 越南与丹麦任务回放</h1>
+<p>基于实飞日志重建起点与目标，用当前模块飞控 + JS 飞行模型重跑。跑道长度为测试值；投放仅表示模拟按钮指令，不代表真实命中。地形采样用于显示，高度在画面中有夸张。</p>
+<div class="tools"><select id="mission" aria-label="任务"></select><button id="play">播放</button><select id="speed" aria-label="速度"><option>5×</option><option selected>20×</option><option>60×</option></select><button id="topview">俯视</button><button id="reset">重置视角</button><label><input type="checkbox" id="terrain" checked> 地形</label></div>
+<div id="summary" class="stats"></div><canvas id="scene" aria-label="三维飞行轨迹"></canvas>
+<div class="time"><input id="time" type="range" min="0" value="0" step="0.1" aria-label="时间轴"><output id="clock"></output></div>
+<div id="status"></div><div id="legend"></div><p id="offset">拖动旋转 · 滚轮缩放 · 时间轴查看当时阶段。彩色实线是模拟实际轨迹，不是预先画好的计划线。</p>
+<script id="data" type="application/json">__REPLAY_DATA__</script>
+<script>
+'use strict';
+const $=s=>document.getElementById(s), data=JSON.parse($('data').textContent), canvas=$('scene'), ctx=canvas.getContext('2d');
+const colors={'启动':'#a7b8c9','滑跑':'#49e5cd','爬升':'#62cbff','前往目标':'#ffd064','平飞段':'#ff7caa','返航':'#61dea9','减速圈':'#ba9cff','程序转弯':'#a49aff','五边':'#78acff','拉平':'#dcf1ff','刹车':'#ff9e57','停稳':'#e2f0ff','复飞':'#ff6d74'};
+let d, p, a, b, zoom, drag, playing=false,last=0,t=0, frame=0;
+const fg='#d8e9fa', fmt=v=>`${Math.floor(v/60)}:${String(Math.floor(v%60)).padStart(2,'0')}`;
+function ink(text,color){const s=document.createElement('span');s.className='badge';s.textContent=text;if(color)s.style.color=color;return s}
+for(const [i,x] of data.entries())$('mission').add(new Option(x.label,i));
+function phase(q){return q[6]==='前往目标'&&q[9]?'平飞段':q[6]}
+function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+function home(){a=-0.55;b=.58;zoom=1;queue()}
+function choose(){d=data[+$('mission').value];p=d.points;t=p[0][0];$('time').max=p.at(-1)[0];$('time').value=t;$('summary').replaceChildren(
+ ink(d.reason.startsWith('stopped')?'已停稳':d.reason==='crashed'?'模拟撞地':d.reason==='timeout'?'达到模拟时限，未停稳':d.reason, d.reason.startsWith('stopped')?'#83e5b7':'#ffb48d'),ink(`用时 ${fmt(d.duration)}`),ink(`投放指令 ${d.drops} 次`),...(d.drops?[]:[ink(`最小预测误差 ${d.impact==null?'—':d.impact+' m'}`)]));
+ $('legend').replaceChildren(...Array.from(new Set(p.map(phase))).map(k=>{const s=ink(k), dot=document.createElement('i');dot.style.background=colors[k]||fg;s.prepend(dot);return s}));home()}
+function draw(now){frame=0;const box=canvas.getBoundingClientRect(), w=box.width,h=box.height, pix=devicePixelRatio||1;
+ if(canvas.width!==Math.round(w*pix)||canvas.height!==Math.round(h*pix)){canvas.width=Math.round(w*pix);canvas.height=Math.round(h*pix)}
+ if(playing&&last){t=Math.min(+ $('time').max,t+Math.min(.1,(now-last)/1000)*parseInt($('speed').value));$('time').value=t;if(t>=+$('time').max)toggle()}
+ last=now;
+ ctx.setTransform(pix,0,0,pix,0,0);ctx.clearRect(0,0,w,h);
+ const [x0,y0,x1,y1]=d.bounds,mx=(x0+x1)/2,my=(y0+y1)/2,
+ scale=Math.min(w,h)*zoom/Math.max(x1-x0,y1-y0)*.88, ca=Math.cos(a), sa=Math.sin(a), cb=Math.cos(b), sb=Math.sin(b);
+ function project(x,y,z=0){const e=(x-mx)*scale,n=(y-my)*scale, v=e*sa+n*ca;
+    return [w*.5+e*ca-n*sa,h*.53-v*sb-z*scale*4*cb,v*cb-z*scale*4*sb]}
+ function line(u,v,c,l=1){ctx.strokeStyle=c;ctx.lineWidth=l;ctx.beginPath();ctx.moveTo(u[0],u[1]);ctx.lineTo(v[0],v[1]);ctx.stroke()}
+ const mesh=d.terrain, nr=mesh.length,nc=mesh[0].length;
+ if($('terrain').checked){const g=mesh.map((row,j)=>row.map((z,i)=>z==null?null:project(x0+(x1-x0)*i/(nc-1),y0+(y1-y0)*j/(nr-1),z)));
+ const cells=[];for(let j=0;j<nr-1;j++)for(let i=0;i<nc-1;i++){const poly=[g[j][i],g[j][i+1],g[j+1][i+1],g[j+1][i]];if(poly.every(Boolean))cells.push([poly.reduce((acc,q)=>acc+q[2],0),mesh[j][i],poly])}
+ cells.sort((x,y)=>y[0]-x[0]);for(const [,z,v] of cells){ctx.beginPath();v.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));ctx.closePath();ctx.fillStyle=`hsl(${190-Math.min(72,Math.max(0,z*.033))} 31% ${17+Math.min(22,Math.max(0,z*.012))}%)`;ctx.fill();ctx.strokeStyle='#36516765';ctx.lineWidth=.55;ctx.stroke()}}
+ function mark(u,text,c){ctx.fillStyle=c;ctx.beginPath();ctx.arc(u[0],u[1],4,0,2*Math.PI);ctx.fill();ctx.font='12px system-ui';ctx.fillText(text,u[0]+7,u[1]-7)}
+ for(const r of d.runways){const q=r.endpoints.map(x=>project(...x,r.elevation));line(q[0],q[1],'#e6f2ff',3);mark(q[0],r.name,fg)}
+ const target=project(d.target.east,d.target.north,d.target.elevation);mark(target,'记录目标','#ff99bf');
+ const path=p.map(q=>project(q[1],q[2],q[3]));for(let i=1;i<p.length;i++)line(path[i-1],path[i],colors[phase(p[i])]||fg,1.9);
+ for(let i=1;i<p.length;i++)if(p[i][8]>p[i-1][8])mark(path[i],`模拟发弹 ${p[i][8]}`,'#ffb968');
+ let l=0,r=p.length-1;while(l<r){const m=(l+r+1)>>1;if(p[m][0]<=t)l=m;else r=m-1}const q=p[l],next=p[l+1],mix=next?Math.max(0,Math.min(1,(t-q[0])/(next[0]-q[0]))):0;
+ const u=project(...[1,2,3].map(k=>q[k]+(next?next[k]-q[k]:0)*mix));mark(u,'IL-28','#fff');
+ $('clock').textContent=`${fmt(t)} / ${fmt(p.at(-1)[0])}`;
+ $('status').textContent=`${phase(q)} · 海拔 ${q[3].toFixed(0)} m · 离地 ${q[4].toFixed(0)} m · IAS ${q[5].toFixed(0)} km/h · ${q[7]} · 累计发弹 ${q[8]}${q[10]==null?'':' · 预测误差 '+q[10]+' m'}`;
+ if(playing)queue();
+}
+function toggle(){playing=!playing;$('play').textContent=playing?'暂停':'播放';if(playing){if(t>=+$('time').max)t=p[0][0];last=0;queue()}}
+$('mission').onchange=choose;$('play').onclick=toggle;$('reset').onclick=home;$('topview').onclick=()=>{a=0;b=Math.PI/2;queue()};$('terrain').onchange=queue;$('time').oninput=e=>{t=+e.target.value;queue()};
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;a+=(e.clientX-drag[0])*.009;b=Math.max(.08,Math.min(Math.PI/2,b+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];queue()};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.25,Math.min(12,zoom*Math.exp(-e.deltaY*.001)));queue()},{passive:false});
+window.onresize=queue;choose();
+</script></html>
