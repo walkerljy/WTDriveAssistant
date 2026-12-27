@@ -1,20 +1,25 @@
 # WTDriveAssistant
 
-## 三个日常入口（2026-12-27）
+## 四个日常入口
 
 一次只开一个。双击启动，可在命令行追加 `--help` 查看参数。
 
 | 入口 | 用途 | 模块 |
 | --- | --- | --- |
-| [启动地空接管记录.cmd](启动地空接管记录.cmd) | 当前 D 版：AB、EF 方向捕获，BC、DE、减速圈、FG 融合姿态控制 | `src.flight_v2.air_record` |
-| [启动动态飞控.cmd](启动动态飞控.cmd) | [旧动态飞控](src/flight_v2/DYNAMIC.md)，去返程分段、动态绕山 | `src.flight_v2.dynamic_flight` |
-| [启动快速转向.cmd](启动快速转向.cmd) | 独立 QuickTurn，不加载指南针和自动航线，使用独立版默认按键和接管限制 | `src.flight_v2 --quick-turn` |
+| [01-E版自动飞控-机场避让.cmd](01-E版自动飞控-机场避让.cmd) | 中国 IL-28，D 版基础上增加敌方机场 5 km 目标过滤、航向选择和返航绕行 | `src.flight_v2.airport_flight` |
+| [02-D版自动飞控-标准航线.cmd](02-D版自动飞控-标准航线.cmd) | 原地空接管记录，不做敌方机场避让 | `src.flight_v2.air_record` |
+| [03-经典自动飞控-分段绕山.cmd](03-经典自动飞控-分段绕山.cmd) | [旧动态飞控](src/flight_v2/DYNAMIC.md)，去返程分段、动态绕山 | `src.flight_v2.dynamic_flight` |
+| [04-鼠标快速转向-QuickTurn.cmd](04-鼠标快速转向-QuickTurn.cmd) | 独立 QuickTurn，不加载指南针和自动航线 | `src.flight_v2 --quick-turn` |
+
+E 版默认 F8 接管，F9 切换鼠标/重新规划，Esc 释放，F10 退出。记录写入 `flight_records/airport-E-*.csv`。单机试飞时可先加 `--observe` 只读观察。E 根据本局 8111 红色跑道中心计算水平间距，不使用丹麦实验坐标。未识别敌方机场时拒绝自动规划；地面无可用目标不起飞，空中无前向目标尝试返航。若发现新机场或规划失败，请接回控制。只在游戏单机环境验证。
+
+E 版检查所有识别到的敌方机场；AB 仍为直线，EF 可绕一座机场，尚不支持连续多圆绕行。地图红圈为 5 km 边界，黄线是预计路线，实际在交接点复核。CD 按区域最高地形加 150 m，普通航路规划 100 m，绕行高度不够则按 10 m 档位尝试提高，不改变 CD。航路实际净空保护 80 m，不含起飞和最终进近。模拟结果不代表实机保证。
 
 带指南针的旧联合版从 [combined.bat](archive/launchers/combined.bat) 启动。下文其他旧启动脚本都位于 [archive/launchers](archive/launchers/)。详见[归档索引](archive/README.md)。
 
 ### 本地版本管理
 
-- 主分支 `main`。整理前标签 `before-layout-20261227`，三入口版 `layout-20261227`。未设置远程仓库。
+- 主分支 `main`。整理前标签 `before-layout-20261227`，三入口版 `layout-20261227`。[GitHub 仓库](https://github.com/walkerljy/WTDriveAssistant)。
 - 查看：`git status -sb`、`git log --oneline --decorate -8`、`git diff`。新功能可执行 `git switch -c feature/名称`，验证后按需 `git add -- 路径`、`git commit -m "说明"`。
 - 查旧版且不覆盖当前工作区：`git worktree add --detach ../WTDriveAssistant-before before-layout-20261227`。
 - **Git 只管理源码和必要小资源**。飞行记录、地形导出 `tools/compass/terrain/`、实验 `out/`、备份、旧发布包、图表、个人设置及机场数据库均在本地另存。独立副本运行前需要另行复制相应数据，尤其是地形网格。不要用 `git clean -fdx` 清理。
@@ -238,4 +243,4 @@ python simulator/fit_propeller.py flight_records/20261222_163034_755212.csv --jo
 
 ### 动态航线飞控
 
-不需要在网页发布固定航线。双击「启动动态飞控.cmd」并在游戏内按 F8：地面停稳对正时自动起飞，空中时直接返场。它会寻找最近轰炸点、每 10 秒确认目标仍存在、进入目标前 5 km 平飞段后尝试投弹、投弹后立即返航到最近机场并从较近的一端以 5 km 最后进近和 5° 下滑角降落；落点前后 ±30 m、左右 ±10 m 随机散布且距跑道端至少 150 m；低于 50 m 雷达高度后改用无线电高度判断拉平/接地，并从拉平起持续按住 C1-10 油门减少，接地后继续保持以刹车，停稳后每 10 秒检查是否重生在机场起点并自动循环。默认以雷达高度 350 m、固定油门 96%、限速 600 km/h 飞行；F9 在自动与旧版鼠标指挥（vJoy 保持、油门手动）间切换，Esc 完全退出接管并释放 vJoy。高度、油门、限速等参数和限制见 [动态航线说明](src/flight_v2/DYNAMIC.md)。
+不需要在网页发布固定航线。双击「03-经典自动飞控-分段绕山.cmd」并在游戏内按 F8：地面停稳对正时自动起飞，空中时直接返场。它会寻找最近轰炸点、每 10 秒确认目标仍存在、进入目标前 5 km 平飞段后尝试投弹、投弹后立即返航到最近机场并从较近的一端以 5 km 最后进近和 5° 下滑角降落；落点前后 ±30 m、左右 ±10 m 随机散布且距跑道端至少 150 m；低于 50 m 雷达高度后改用无线电高度判断拉平/接地，并从拉平起持续按住 C1-10 油门减少，接地后继续保持以刹车，停稳后每 10 秒检查是否重生在机场起点并自动循环。默认以雷达高度 350 m、固定油门 96%、限速 600 km/h 飞行；F9 在自动与旧版鼠标指挥（vJoy 保持、油门手动）间切换，Esc 完全退出接管并释放 vJoy。高度、油门、限速等参数和限制见 [动态航线说明](src/flight_v2/DYNAMIC.md)。

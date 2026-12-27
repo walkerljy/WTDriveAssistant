@@ -4,7 +4,7 @@
 
 ## 启动
 
-在项目根目录双击 `启动动态飞控.cmd`，或在项目目录运行：
+在项目根目录双击 `03-经典自动飞控-分段绕山.cmd`，或在项目目录运行：
 
 ```text
 python -X utf8 -u -m src.flight_v2.dynamic_flight --log flight_records\dynamic-test.csv
@@ -38,7 +38,7 @@ python -X utf8 -u -m src.flight_v2.dynamic_flight --log flight_records\dynamic-t
 启动脚本会把额外参数原样传给程序，例如：
 
 ```text
-启动动态飞控.cmd --altitude-mode msl --cruise-altitude 800 --cruise-throttle 90 --speed-limit 550
+03-经典自动飞控-分段绕山.cmd --altitude-mode msl --cruise-altitude 800 --cruise-throttle 90 --speed-limit 550
 ```
 
 | 参数 | 默认 | 说明 |

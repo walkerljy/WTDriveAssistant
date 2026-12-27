@@ -25,7 +25,7 @@ def draw_air_map(canvas, size, pilot):
             nodes['C']=tuple(pilot.C);nodes['D']=tuple(pilot.D)
         if pilot.stage=='离场' and pilot.candidate_a:nodes['A?']=pilot.candidate_a
         if 'A' in marks:nodes['B']=tuple(pilot.B)
-        if 'E' in marks:nodes['F']=tuple(pilot.F)
+        if 'E' in marks and hasattr(pilot,'F'):nodes['F']=tuple(pilot.F)
         if 'D' in marks and hasattr(pilot,'G'):nodes['G']=tuple(pilot.G)
         if pilot.stage=='平飞延伸':nodes['延伸终点']=tuple(pilot.ext_end)
         if pilot.stage=='TO回转':
@@ -35,12 +35,17 @@ def draw_air_map(canvas, size, pilot):
         if fields:strips.append(min(fields,key=lambda f:math.dist(current,f['center']))['endpoints'])
     points=[current,*nodes.values(),*trail,*[v for pair in strips for v in pair],*[v for seg in lines.values() for v in seg]]
     for (e,n),r in circles:points.extend([(e-r,n-r),(e+r,n+r)])
+    enemies=getattr(pilot,'enemies',()) if not pilot.manual_mouse else ()
+    for e,n in enemies:points.extend([(e-5000,n-5000),(e+5000,n+5000)])
     east,north=zip(*points)
     mid_e=(max(east)+min(east))/2;mid_n=(max(north)+min(north))/2
     scale=(side-64)/max(3000,max(east)-min(east),max(north)-min(north))
     def screen(p):return left+side/2+(p[0]-mid_e)*scale,top+side/2+4-(p[1]-mid_n)*scale
     def path(points,**style):
         if len(points)>1:canvas.create_line(*(v for p in points for v in screen(p)),**style)
+    for field in enemies:
+        x,y=screen(field);r=5000*scale
+        canvas.create_oval(x-r,y-r,x+r,y+r,outline='#ff6259',width=2)
     for key,seg in lines.items():
         if key in ('AB','CD','EF','FG') and all(k in nodes for k in key):continue
         if key=='减速圈' and pilot.stage=='减速圈':continue
@@ -50,6 +55,7 @@ def draw_air_map(canvas, size, pilot):
         x,y=screen(center);r*=scale
         canvas.create_oval(x-r,y-r,x+r,y+r,outline='#ce9aff',width=2)
     for a,b in [('A','B'),('C','D'),('E','F'),('F','G'),('延伸起点','延伸终点')]:
+        if a=='E' and '绕行' in lines:continue
         if a in nodes and b in nodes:path([nodes[a],nodes[b]],fill='#ffce65',dash=(4,3),width=2)
     path(trail,fill='#5de4cf',width=2)
     labels=[]

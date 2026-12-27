@@ -10,7 +10,7 @@ from src.flight_v2.dynamic_flight import DynamicOptions
 
 ROOT=rr.ROOT
 
-def run(case,mode,pilot_type=AirPilot):
+def run(case,mode,pilot_type=AirPilot,*,target_xy=None,enemy_xy=()):
     strips=[(.078389,.123859,.10108945458984381,.1328441860351563),
             (.0712,.413282,.09543055419921881,.41029435498046873),
             (.070724,.267572,.09497881982421874,.26479341748046875)]
@@ -32,6 +32,11 @@ def run(case,mode,pilot_type=AirPilot):
         end=2*np.array([-55863.7,36941.1] if case=='flat' else [59732.3,27241.7])-start
         def uv(p):return float((p[0]-lo[0])/(hi[0]-lo[0])),float((hi[1]-p[1])/(hi[1]-lo[1]))
         sx,sy=uv(start);ex,ey=uv(end);x,y=uv([float(target['bomb_east_m']),float(target['bomb_north_m'])]);objects[:]=[dict(type='airfield',color='#174DFF',sx=sx,sy=sy,ex=ex,ey=ey),dict(type='bombing_point',x=x,y=y)]
+        if target_xy is not None:
+            x,y=uv(target_xy);objects[-1].update(x=x,y=y)
+        for e,n in enemy_xy:
+            sx,sy=uv((e-1600,n));ex,ey=uv((e+1600,n))
+            objects.insert(0,dict(type='airfield',color='#fa0C00',sx=sx,sy=sy,ex=ex,ey=ey))
         east,north,H=float(a['east_m']),float(a['north_m']),float(a['altitude_m'])
     else:
         east,north,H=-56186.503168,30472.92928,1369.
@@ -43,10 +48,11 @@ def run(case,mode,pilot_type=AirPilot):
         tracking_mode=mode if pilot_type is AirPilot else 'unified'
         def begin_ground(self,joy):
             self.auto_drop=True;self.mission=dict(airfields=runway_data(self.previous,objects,level,grid))
-            assert len(self.mission['airfields'])==len(objects)-1
+            assert len(self.mission['airfields'])==len(objects)-1-len(enemy_xy)
             self.tr=SimpleNamespace(meta={'origin_x':grid.origin_x,'origin_z':grid.origin_z},cell=grid.cell_size,img=np.asarray(grid.image),height_min=grid.height_min,height_range=grid.height_scale*65535,water_level=grid.water_level,fully_covered=grid.fully_covered)
             self.departure_pool=rr.InlineSolver();super().begin_ground(joy)
-        def request_preview(self):pass
+        def request_preview(self):
+            if enemy_xy:super().request_preview()
         def search(self,s):
             before=time.monotonic()
             try:return super().search(s)

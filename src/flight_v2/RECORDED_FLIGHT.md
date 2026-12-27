@@ -13,4 +13,4 @@
 
 ## 旧入口
 
-`启动动态飞控.cmd` 仍运行旧动态基线。`python -m src.flight_v2.recorded_mission_flight` 也复用这套在线动态控制，不做坐标归一化、不加载阿富汗实验规划，也没有 `--recorded-no-auto-drop` 参数。阿富汗固定场 JS 实验保留在 `experiments/modular_route_lab_20261225`；该实验的联仿结果不能作为本入口跨地图实飞验收。
+`03-经典自动飞控-分段绕山.cmd` 仍运行旧动态基线。`python -m src.flight_v2.recorded_mission_flight` 也复用这套在线动态控制，不做坐标归一化、不加载阿富汗实验规划，也没有 `--recorded-no-auto-drop` 参数。阿富汗固定场 JS 实验保留在 `experiments/modular_route_lab_20261225`；该实验的联仿结果不能作为本入口跨地图实飞验收。

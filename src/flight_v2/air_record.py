@@ -247,6 +247,9 @@ class AirPilot(Chain):
             self.D=self.TO.copy();self.hc=self.ht
         self.request_preview()
 
+    def available_targets(self,s,objects):
+        return bomb_targets(s,objects)
+
     def refresh_mission(self,s):
         if self.return_only:return
         if self.drops or self.pending_drops or self.stage not in ('TO','空中介入','TO回转','检查A','平飞延伸','搜索A','离场','AB','BC','CD'):return
@@ -258,7 +261,7 @@ class AirPilot(Chain):
         if stamp is not None:
             if stamp==self.last_objects_at:return
             self.last_objects_at=stamp
-        fresh=bomb_targets(s,objects);best=nearest_target(fresh);old=self.bomb_target
+        fresh=self.available_targets(s,objects);best=nearest_target(fresh);old=self.bomb_target
         if old is None:
             if self.stage=='TO' and best is not None:self.select_ground(s,best)
             return
@@ -352,7 +355,7 @@ class AirPilot(Chain):
         self.anchor = self.TO = xy(strip) + 5000*u(strip.heading)
         self.plan_takeoff()
         self.selection_angle = None
-        self.select_ground(s,nearest_target(bomb_targets(s,self._objects())))
+        self.select_ground(s,nearest_target(self.available_targets(s,self._objects())))
         self.branch = '地面起飞'
         self.note = '地面接管，已按当前地图预选目标'
         self.mark('地面接管',s,self.startpos,s.height)
@@ -360,7 +363,7 @@ class AirPilot(Chain):
 
     def prepare(self, s, fields, terrain, selected=...):
         if self.return_only:selected=None
-        target = forward_target(s, bomb_targets(s, self._objects())) if selected is ... else selected
+        target = forward_target(s, self.available_targets(s, self._objects())) if selected is ... else selected
         if target is None:self.return_only=True
         track = track_of(s)
         origin = xy(s)
@@ -431,7 +434,7 @@ class AirPilot(Chain):
     def _attempt_bomb(self,s,target):
         if not self.auto_drop or self.manual_mouse or self.branch!='继续轰炸' or self.stage!='CD':
             return False
-        if not any(t.key==target.key for t in bomb_targets(s,self._objects())):
+        if not any(t.key==target.key for t in self.available_targets(s,self._objects())):
             return False
         return super()._attempt_bomb(s,target)
 
@@ -731,9 +734,9 @@ def record(c,output):
     return [s.at,s.model,c.phase,c.branch,c.segment_id,c.map_level,s.east,s.north,s.height,s.agl,s.ias,s.tas,s.vy,s.yaw,s.pitch,s.roll,s.map_dx,s.map_dy,s.gear,s.flaps,c.throttle,c.track,*anchor,c.selection_angle,b and b.east,b and b.north,c.bomb_run,c.impact_error,c.drops,c.manual_mouse,*output,c.note,json.dumps(getattr(c,'markers',{}),ensure_ascii=False,default=float)]
 
 
-def main(argv=None):
+def main(argv=None,*,app_type=AirApp,version='D'):
     parser=build_parser(True)
-    parser.description='战雷 IL-28 地空接管记录 · 地面停稳起飞，空中按机头 ±10° 自动分支'
+    parser.description=f'战雷 IL-28 {version} 版自动飞控 · 地面停稳起飞，空中按机头 ±10° 自动分支'
     parser.add_argument('--no-auto-drop',action='store_true',help='关闭自动开舱与投放')
     parser.add_argument('--drop-count',type=int,default=2)
     parser.add_argument('--bay-button',type=int,default=11)
@@ -762,7 +765,7 @@ def main(argv=None):
             writer.writerow(record(c,output)+[c.start_kind,c.route_status,json.dumps(c.route_nodes,ensure_ascii=False,default=float)]+extra+[getattr(c,'player_side',None),getattr(c,'airfield_snapshot',None)]);stream.flush()
             c.airfield_snapshot=None
         args.on_sample=log_sample
-        AirApp(args,parse_profiles(raw)).run()
+        app_type(args,parse_profiles(raw)).run()
     return 0
 
 if __name__=='__main__':raise SystemExit(main())
