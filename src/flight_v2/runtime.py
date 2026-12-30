@@ -211,6 +211,19 @@ class App:
     def before_engagement(self, area, pressed):
         pass
 
+    def recovery_hold(self, area, pressed, frame):
+        return False
+
+    def late_frame(self, now, where, pressed):
+        return False
+
+    def report_release(self):
+        pass
+
+    def focus_lost_during_step(self):
+        self.control.reset('游戏离开前台，退出接管')
+        self.drop_outputs()
+
     def release_enters_mouse(self):
         """True only for modes where the release key hands steering to mouse, not to the game."""
         return False
@@ -279,13 +292,18 @@ class App:
             return
         if area is None and 'engage' in pressed and len(self.hotkeys['engage']) > 1:
             log('飞控 V2：未接管，请先切到《战争雷霆》窗口。')
+        frame = self.feed.latest
+        frame_now=time.monotonic()
+        if self.recovery_hold(area, pressed, frame):
+            self.root.after(15, self.safe_tick)
+            return
         if area != self.area:
             self.control.reset('切换窗口，等待遥测')
             if previous_engaged:
                 self.drop_outputs()
                 previous_engaged = False
             self.feed.active_pid = area[0] if area else None
-            self.sequence = self.feed.latest[0]
+            self.sequence = frame[0]
             self.area = area
             self.receive_frame(None, None)
             if area is None:
@@ -296,13 +314,17 @@ class App:
                 win32gui.SetWindowPos(self.hwnd, win32con.HWND_TOPMOST, x, y, width, height, win32con.SWP_NOACTIVATE)
                 self.draw()
         if area is not None:
-            seq, pid, sample, raw = self.feed.latest
+            seq, pid, sample, raw = frame
             fresh = seq != self.sequence and pid == area[0]
             if fresh:
                 self.sequence = seq
-                self.control.ingest(sample, time.monotonic())
+                self.control.ingest(sample, frame_now)
                 self.receive_frame(sample, raw)
-            self.control.watchdog(time.monotonic())
+            now=time.monotonic()
+            if self.late_frame(now,'接收后',pressed):
+                self.root.after(15,self.safe_tick)
+                return
+            self.control.watchdog(now)
             release_keys = pressed & {'release', 'escape'}
             if 'escape' in release_keys or ('release' in release_keys and not self.release_enters_mouse()):
                 if self.control.engaged:
@@ -342,14 +364,19 @@ class App:
                 if center:
                     ctypes.windll.user32.SetCursorPos(*self.cursor)
                 if fresh and self.control.dt is not None:
+                    if self.late_frame(time.monotonic(),'计算前',pressed):
+                        self.root.after(15,self.safe_tick)
+                        return
                     # Continue holding the previous reference, without accepting menu movement.
                     if not suspend:
                         self.update_target(*self.mouse_filter.take())
                     output = self.control.step()
                     if output is not None:
+                        if self.late_frame(time.monotonic(),'发杆前',pressed):
+                            self.root.after(15,self.safe_tick)
+                            return
                         if client_area() != area:
-                            self.control.reset('游戏离开前台，退出接管')
-                            self.drop_outputs()
+                            self.focus_lost_during_step()
                         else:
                             self.output = self.joystick.send(output)
                             self.control.feedback(self.output)
@@ -357,6 +384,7 @@ class App:
                     self.args.on_sample(self.control, self.output)
         if previous_engaged and not self.control.engaged:
             self.drop_outputs()
+            self.report_release()
         status = self.display_status()
         if area is not None and (fresh or pressed or status != self.last_status):
             self.draw()

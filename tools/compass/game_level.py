@@ -42,8 +42,15 @@ class GameLevelLog:
         self.offset = 0
         self.tail = b''
         self.level_name = None
+        self.load_offset = None
+
+    def accept_level(self,data,start):
+        for match in LOAD_LEVEL.finditer(data):
+            self.level_name=match[1].decode('ascii').lower()
+            self.load_offset=start+match.start()
 
     def select_process(self, pid):
+        self.load_offset=None
         self.log_dir = None
         self.started_at = None
         self.pid = pid
@@ -92,7 +99,7 @@ class GameLevelLog:
                         start = max(0, end - CHUNK_SIZE)
                         stream.seek(start)
                         data = decode_chunk(stream.read(min(size, end + RECORD_OVERLAP) - start), start)
-                        self.level_name = last_level(data)
+                        self.accept_level(data,start)
                         end = start
                     tail_start = stream.seek(max(0, size - RECORD_OVERLAP))
                     self.tail = decode_chunk(stream.read(size - tail_start), tail_start)
@@ -101,7 +108,7 @@ class GameLevelLog:
                     stream.seek(self.offset)
                     while data := stream.read(CHUNK_SIZE):
                         decoded = self.tail + decode_chunk(data, self.offset)
-                        self.level_name = last_level(decoded) or self.level_name
+                        self.accept_level(decoded,self.offset-len(self.tail))
                         self.tail = decoded[-RECORD_OVERLAP:]
                         self.offset += len(data)
         except OSError:

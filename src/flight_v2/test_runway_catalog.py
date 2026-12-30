@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from tools.compass.runway_heights import RunwayHeights
 from .air_record import AirApp
+from .field_journal import read_snapshots
 
 
 class CatalogTests(unittest.TestCase):
@@ -49,11 +50,33 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(self.store.values['new']['last_side_source'],'conflict')
 
     def test_live_snapshot(self):
-        app=AirApp.__new__(AirApp);app.control=SimpleNamespace()
+        app=AirApp.__new__(AirApp);app.control=SimpleNamespace();app.snapshot_dir=self.path.parent;app._battle_snapshot_key=None
+        app._battle_snapshot_path=None
         s=SimpleNamespace(east=-3000,north=0,model='il_28_china',map_key=self.bounds)
         with patch('src.flight_v2.air_record.runways',self.store),patch('src.flight_v2.air_record.is_airborne',return_value=False):
             app.record_fields('new',s,[self.blue,self.red])
         snapshot=json.loads(app.control.airfield_snapshot)
         self.assertEqual(len(snapshot['airfields']),2)
+        self.assertEqual(snapshot['position'],[-3000,0])
         self.assertEqual(snapshot['spawn'],[-2500,0])
         self.assertEqual(app.control.player_side,'B')
+        app._journal.close()
+        self.assertEqual(len(list(read_snapshots(app._battle_snapshot_path))),1)
+        self.assertFalse(self.store.path.exists())
+
+    def test_same_battle_appends_but_new_battle_isolated(self):
+        app=AirApp.__new__(AirApp);app.control=SimpleNamespace();app._battle_snapshot_path=None;app._battle_snapshot_key=None
+        app.snapshot_dir=self.path.parent;app.compass=SimpleNamespace(level_log=SimpleNamespace(pid=4,load_offset=123))
+        s=SimpleNamespace(east=-3000,north=0,model='il_28_china',map_key=self.bounds)
+        with patch('src.flight_v2.air_record.runways',self.store),patch('src.flight_v2.air_record.is_airborne',return_value=False):
+            app.record_fields('new',s,[self.blue,self.red],new_battle=True)
+            first=app._battle_snapshot_path
+            app.record_fields('new',s,[self.blue],new_battle=False)
+            self.assertEqual(app._battle_snapshot_path,first)
+            app.record_fields('new',s,[self.blue],changes_only=True)
+            app.record_fields('new',s,[self.blue,self.red],changes_only=True)
+            app.compass.level_log.load_offset=456
+            app.record_fields('new',s,[self.blue])
+        self.assertNotEqual(app._battle_snapshot_path,first)
+        app._journal.close()
+        self.assertEqual(len(list(read_snapshots(first))),3)

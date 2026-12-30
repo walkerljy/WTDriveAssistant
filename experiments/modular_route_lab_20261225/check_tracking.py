@@ -21,7 +21,32 @@ def run(case,mode,pilot_type=AirPilot,*,target_xy=None,enemy_xy=()):
     level='air_grand_canyon'
     objects=snap['map_obj.json']
     lo,hi=map(tuple,[snap['map_info.json']['map_min'],snap['map_info.json']['map_max']])
-    if case in ('flat','denmark','denmark2','denmark3'):
+    if case in ('canyon_south','zhengzhou_north','canyon_refresh'):
+        import csv
+        source='16409-14452' if case=='zhengzhou_north' else '16489-24971'
+        if case=='canyon_refresh':source='18862-23601'
+        with (ROOT/f'flight_records/airport-E-{source}.csv').open(encoding='utf-8-sig') as f:
+            reader=csv.DictReader(f)
+            row=next(r for r in reader if r['segment_id']=='3') if case=='canyon_refresh' else next(reader)
+            if case=='canyon_refresh':
+                target=next(r for r in reader if r['bomb_east_m'])
+                target_xy=float(target['bomb_east_m']),float(target['bomb_north_m'])
+        level=row['map_level'];snapshot=json.loads(row['airfield_snapshot']);snap_fields=snapshot['airfields']
+        if case=='canyon_refresh':snap_fields.sort(key=lambda f:f['center']==snapshot['spawn'])
+        if case=='zhengzhou_north':
+            lo,hi=(-32768.,-32768.),(32768.,32768.)
+            snap['map_info.json'].update(map_min=list(lo),map_max=list(hi))
+            snap_fields.sort(key=lambda field:field['center']==snapshot['spawn'])
+        def uv(p):return (p[0]-lo[0])/(hi[0]-lo[0]),(hi[1]-p[1])/(hi[1]-lo[1])
+        objects.clear()
+        enemy_xy=[a['center'] for a in snap_fields if a['last_relation']=='enemy']
+        for field in sorted(snap_fields,key=lambda f:f['last_relation']=='friendly'):
+            (sx,sy),(ex,ey)=map(uv,field['endpoints'])
+            objects.append(dict(type='airfield',color=field['last_color'],sx=sx,sy=sy,ex=ex,ey=ey))
+        x,y=uv(target_xy if target_xy is not None else (float(row['bomb_east_m']),float(row['bomb_north_m'])))
+        objects.append(dict(type='bombing_point',x=x,y=y))
+        east,north,H=map(float,(row['east_m'],row['north_m'],row['altitude_m']))
+    elif case in ('flat','denmark','denmark2','denmark3'):
         level='air_denmark'
         import csv
         source='10578-28478' if case=='flat' else '15573-1257'
@@ -50,9 +75,10 @@ def run(case,mode,pilot_type=AirPilot,*,target_xy=None,enemy_xy=()):
             self.auto_drop=True;self.mission=dict(airfields=runway_data(self.previous,objects,level,grid))
             assert len(self.mission['airfields'])==len(objects)-1-len(enemy_xy)
             self.tr=SimpleNamespace(meta={'origin_x':grid.origin_x,'origin_z':grid.origin_z},cell=grid.cell_size,img=np.asarray(grid.image),height_min=grid.height_min,height_range=grid.height_scale*65535,water_level=grid.water_level,fully_covered=grid.fully_covered)
+            self.preflight_pool=rr.InlineSolver()
             self.departure_pool=rr.InlineSolver();super().begin_ground(joy)
         def request_preview(self):
-            if enemy_xy:super().request_preview()
+            if enemy_xy or case=='zhengzhou_north':super().request_preview()
         def search(self,s):
             before=time.monotonic()
             try:return super().search(s)

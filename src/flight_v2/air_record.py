@@ -23,6 +23,7 @@ from .dynamic_flight import (DynamicApp, DynamicPilot, DynamicOptions, airfield_
 from .geometry import clamp, wrap
 from .preferences import load_preferences
 from tools.compass.terrain_data import load_grid
+from .field_journal import FieldJournal
 
 LAB = Path(__file__).resolve().parents[2] / 'experiments' / 'modular_route_lab_20261225'
 sys.path.insert(0, str(LAB))
@@ -250,6 +251,9 @@ class AirPilot(Chain):
     def available_targets(self,s,objects):
         return bomb_targets(s,objects)
 
+    def can_retarget(self,s,target):
+        return True
+
     def refresh_mission(self,s):
         if self.return_only:return
         if self.drops or self.pending_drops or self.stage not in ('TO','空中介入','TO回转','检查A','平飞延伸','搜索A','离场','AB','BC','CD'):return
@@ -279,6 +283,7 @@ class AirPilot(Chain):
             best=distant
             if (self.stage!='AB' or best is None or best.key==live.key or live.distance-best.distance<5000
                     or math.dist(xy(s),self.B)<=10000):return
+            if not self.can_retarget(s,best):return
             reason=f'新目标近{live.distance-best.distance:.0f}m，距旧B {math.dist(xy(s),self.B):.0f}m'
         self.missing_since=None
         if self.stage=='TO':
@@ -580,10 +585,16 @@ class AirApp(DynamicApp):
     def run(self):
         try:CombinedApp.run(self)
         finally:
+            if self._journal is not None:self._journal.close()
+            if getattr(self.control,'air_pool',None) is not None:
+                self.control.cancel_air_plan()
+                self.control.air_pool.shutdown(wait=False,cancel_futures=True)
             self.control.cancel_search()
             self.control.clear_preview()
             if self.control.preview_pool is not None:
                 self.control.preview_pool.shutdown(wait=False,cancel_futures=True)
+            if getattr(self.control,'preflight_pool',None) is not None:
+                self.control.preflight_pool.shutdown(wait=False,cancel_futures=True)
             if self.control.departure_pool is not None:
                 self.control.departure_pool.shutdown(wait=False,cancel_futures=True)
 
@@ -595,6 +606,9 @@ class AirApp(DynamicApp):
         self.control.options=DynamicOptions(drop_count=args.drop_count,bay_button=args.bay_button)
         self._terrain_key=None
         self._terrain=None
+        self._battle_snapshot_path=None
+        self._journal=None
+        self.snapshot_dir=Path(args.log).parent/'airfields'
 
     def before_engagement(self,area,pressed):
         if (area!=self.area or self.args.observe or
@@ -627,22 +641,30 @@ class AirApp(DynamicApp):
             return False
         return True
 
-    def record_fields(self,level,s,objects):
+    def receive_frame(self,sample,raw):
+        super().receive_frame(sample,raw)
+        if (sample is not None and raw is not None and self._battle_snapshot_path and self.control.engaged
+                and sample.at>=getattr(self,'_snapshot_due',0) and isinstance(raw.objects,list)):
+            self._snapshot_due=sample.at+1
+            if sample.map_key==self._last_field_map:
+                self.record_fields(self.control.map_level,sample,raw.objects,changes_only=True)
+
+    def record_fields(self,level,s,objects,*,new_battle=False,changes_only=False):
         # Live only. Offline harnesses use AirPilot without this callback.
-        self.control.player_side=None
-        self.control.airfield_snapshot=None
         try:
             point=None if is_airborne(s) else (s.east,s.north)
-            side=runways.register(level,objects,s.map_key[:2],point,s.model)
-            group=runways.values.get(level,{})
-            self.control.player_side=side
-            visible=group.get('last_visible_centers',[])
-            self.control.airfield_snapshot=json.dumps({
-                'level':level,'side_source':group.get('last_side_source'),
-                'spawn':group.get('last_spawn_center'),
-                'airfields':[r for r in group.get('airfields',[]) if r['center'] in visible]
-            },ensure_ascii=False,separators=(',',':'))
-            log(f'机场登记：{level}，可见 {len(group.get("last_visible_centers",[]))}，本方 {side or "未知"}（{group.get("last_side_source","unknown")}）')
+            level_log=getattr(getattr(self,'compass',None),'level_log',None)
+            token=(getattr(level_log,'pid',None),getattr(level_log,'load_offset',None))
+            key=(level,s.map_key,token)
+            self.control.battle_key=key
+            if getattr(self,'_journal',None) is None:self._journal=FieldJournal(self.snapshot_dir)
+            snapshot=self._journal.record(key,s,objects,runways,point,changes_only,new_battle)
+            if snapshot is None:return
+            self._battle_snapshot_path=self._journal.path
+            self._last_field_map=s.map_key
+            self.control.player_side=snapshot['player_side']
+            self.control.airfield_snapshot=json.dumps(snapshot,ensure_ascii=False,separators=(',',':'))
+            log(f'机场登记：{level}，{self._battle_snapshot_path.name}，固定跑道 {len(snapshot["airfields"])} 条')
         except (OSError,ValueError) as exc:
             log(f'机场登记失败：{exc}')
 
@@ -740,6 +762,9 @@ def main(argv=None,*,app_type=AirApp,version='D'):
     parser.add_argument('--no-auto-drop',action='store_true',help='关闭自动开舱与投放')
     parser.add_argument('--drop-count',type=int,default=2)
     parser.add_argument('--bay-button',type=int,default=11)
+    if hasattr(app_type,'choose_lobby_mode'):
+        parser.add_argument('--lobby-mode',choices=('choose','always','pausable'),default='pausable',
+                            help='局外循环：启动时选择 / 始终循环 / 允许暂停')
     parser.set_defaults(route=False,start_now=False)
     args=parser.parse_args(argv)
     if not args.quick_turn or not args.unrestricted:parser.error('需要快速转向和全包线模式')
@@ -753,6 +778,8 @@ def main(argv=None,*,app_type=AirApp,version='D'):
     import ctypes
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     keys=args.hotkeys
+    if hasattr(args,'lobby_mode') and not args.observe:
+        args.lobby_mode=app_type.choose_lobby_mode(args.lobby_mode,keys)
     log(f'地空记录试飞：{keys["engage"]} 地面停稳对正起飞，空中机头±10°有目标继续任务，否则返航。{keys["release"]} 鼠标/重新规划，Esc 释放，{keys["quit"]} 关闭。')
     log(f'日志：{args.log}；自动投放：{not args.no_auto_drop and not args.observe}；只读：{args.observe}')
     with args.log.open('x',encoding='utf-8',newline='') as stream:

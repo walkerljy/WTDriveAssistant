@@ -13,13 +13,13 @@ import win32gui
 import win32process
 
 if __package__:
-    from .runway_heights import runways as runway_heights, scan_fields
+    from .runway_heights import runways as runway_heights, scan_fields, SHORT_RUNWAY_M
     from .game_level import GameLevelLog
     from .hud_geometry import Camera, FlightPath, pitch_rungs, runway_corners
     from .impact_prediction import predict_impact
     from .terrain_data import LEVELS, TerrainLookup
 else:
-    from runway_heights import runways as runway_heights, scan_fields
+    from runway_heights import runways as runway_heights, scan_fields, SHORT_RUNWAY_M
     from game_level import GameLevelLog
     from hud_geometry import Camera, FlightPath, pitch_rungs, runway_corners
     from impact_prediction import predict_impact
@@ -154,6 +154,8 @@ def parse_telemetry(objects, map_info, state, indicators, terrain=None, *, fligh
             end = read_pair(obj, 'ex', 'ey')
             position = read_pair(obj, 'x', 'y')
             if start is not None and end is not None:
+                if bounds and math.hypot((end[0]-start[0])*scale_x,(end[1]-start[1])*scale_y)<SHORT_RUNWAY_M:
+                    continue
                 position = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)
             if position is not None:
                 airfields.append((position, start, end))
@@ -177,7 +179,7 @@ def parse_telemetry(objects, map_info, state, indicators, terrain=None, *, fligh
         ias = finite_number(state.get('IAS, km/h'))
         if (level and player and bounds and altitude is not None and radio_altitude is not None
                 and radio_altitude <= 3.5 and ias is not None and ias < 15 and state.get('gear, %') == 100):
-            strips = [(a,b) for a,b,_,_ in scan_fields(objects,bounds)]
+            strips = [(a,b) for a,b,_,_ in scan_fields(objects,bounds) if math.dist(a,b)>=SHORT_RUNWAY_M]
             runway_heights.observe(level, world(player), strips, altitude-radio_altitude,
                                    objects_at if objects_at is not None else monotonic())
         else:

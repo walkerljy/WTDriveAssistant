@@ -11,6 +11,8 @@ from tempfile import NamedTemporaryFile
 from functools import wraps
 from threading import RLock
 
+SHORT_RUNWAY_M = 500.0
+
 
 def synchronized(fn):
     @wraps(fn)
@@ -84,12 +86,20 @@ class RunwayHeights:
         self.values={}
         self.checked=-math.inf
         self.stop=None
+        self.persist=True
+        self.measured={}
 
     def reload(self):
         self.values=load_catalog(self.path)
+        for (level,center),sample in self.measured.items():
+            rows=self.values.setdefault(level,{'airfields':[]})['airfields']
+            row=match(rows,center)
+            if row is None:rows.append(sample.copy())
+            else:row['height']=sample['height']
         self.checked=time.monotonic()
 
     def save(self):
+        if not self.persist:return
         with NamedTemporaryFile('w',encoding='utf8',dir=self.path.parent,delete=False,suffix='.tmp') as tmp:
             json.dump(self.values,tmp,indent=2,ensure_ascii=False,allow_nan=False)
             tmp.write('\n')
@@ -105,7 +115,7 @@ class RunwayHeights:
         return row['height'] if row and row.get('height') is not None else fallback
 
     @synchronized
-    def register(self,level,objects,bounds,point=None,model=None):
+    def register(self,level,objects,bounds,point=None,model=None,*,save=True):
         """Record one live snapshot. Infer our side from previously labelled strips only."""
         strips=list(scan_fields(objects,bounds))
         if not level or not strips:return None
@@ -139,7 +149,7 @@ class RunwayHeights:
         group.update(last_player_side=side,last_side_source=source,
                      last_spawn_center=spawn['center'] if spawn else None,
                      last_visible_centers=[list(c) for c in sorted({tuple(r['center']) for r,_ in seen})])
-        if before!=json.dumps(group,sort_keys=True):self.save()
+        if save and before!=json.dumps(group,sort_keys=True):self.save()
         return side
 
     @synchronized
@@ -162,10 +172,12 @@ class RunwayHeights:
             if row is None:row=entry(center);rows.append(row)
             set_geometry(row,a,b,'8111')
             row['height']=round(height,1)
+            if not self.persist:self.measured[level,tuple(center)]=row.copy()
             self.save()
-            print(f'[{time.strftime("%H:%M:%S")}] 已保存机场海拔 {level} {center} {height:.1f} m',flush=True)
+            print(f'[{time.strftime("%H:%M:%S")}] 已测得机场海拔 {level} {center} {height:.1f} m',flush=True)
             return
         self.stop=None
 
 
 runways=RunwayHeights(Path(__file__).resolve().parents[2]/'runway-heights.json')
+runways.persist=False
